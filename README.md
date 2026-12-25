@@ -36,7 +36,7 @@ pnpm --dir web preview
 
 Open the app, select your indexed folder (read-only), and search immediately. Regex and lexical modes work instantly while the quantized ONNX model (`Xenova/multilingual-e5-small`, ~118 MB, cached in the browser) warms up in a Web Worker. Press `/` to focus the search box.
 
-> **Static hosting note:** The bundled ONNX Runtime WASM binary (`ort-wasm-simd-threaded.asyncify-*.wasm`) is ~26.9 MB uncompressed (~6.8 MB gzipped), which exceeds Cloudflare Pages' / GitHub Pages' 25 MB per-file limit without custom hosting or external WASM CDN configuration. Self-hosting and local `vite preview` work out of the box.
+> **Static hosting note:** The bundled ONNX Runtime WASM binary (`ort-wasm-simd-threaded.asyncify-*.wasm`) is ~26.9 MB uncompressed (~6.8 MB gzipped). GitHub Pages (via GitHub Actions `actions/upload-pages-artifact`) and self-hosting work out of the box. Cloudflare Pages enforces a 25 MiB per-file limit, which requires loading the WASM binary from a CDN via `env.backends.onnx.wasm.wasmPaths`.
 
 ## Verification
 
