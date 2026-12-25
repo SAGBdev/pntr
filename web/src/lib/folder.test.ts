@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+	computeFastHash,
+	detectDrift,
+	extractSubjects,
+	isHiddenOrIgnored,
+	loadFromFileList,
+	normalizePosixPath
+} from './folder';
+import type { PointerPayload } from './pointer';
+
+function makeFile(name: string, content: string | Uint8Array, relPath?: string): File {
+	const part: BlobPart =
+		typeof content === 'string'
+			? content
+			: (content.buffer.slice(
+					content.byteOffset,
+					content.byteOffset + content.byteLength
+				) as ArrayBuffer);
+	const file = new File([part], name);
+	if (relPath !== undefined) {
+		Object.defineProperty(file, 'webkitRelativePath', {
+			value: relPath,
+			configurable: true
+		});
+	}
+	return file;
+}
+
+describe('path helpers', () => {
+	it('normalizes backslashes and leading slashes/dots', () => {
+		expect(normalizePosixPath('.\\Fisica\\unidad-1.pdf')).toBe('Fisica/unidad-1.pdf');
+		expect(normalizePosixPath('//./Algebra/tp1.pdf')).toBe('Algebra/tp1.pdf');
+	});
+
+	it('ignores hidden files, hidden dirs, and desktop.ini except root .pointer', () => {
+		expect(isHiddenOrIgnored('.pointer')).toBe(false);
+		expect(isHiddenOrIgnored('Fisica/.pointer')).toBe(true);
+		expect(isHiddenOrIgnored('.git/config.pdf')).toBe(true);
+		expect(isHiddenOrIgnored('Fisica/.hidden.pdf')).toBe(true);
+		expect(isHiddenOrIgnored('Fisica/desktop.ini')).toBe(true);
+		expect(isHiddenOrIgnored('Fisica/DESKTOP.INI')).toBe(true);
+		expect(isHiddenOrIgnored('Fisica/unidad-1.pdf')).toBe(false);
+	});
+});
+
+describe('loadFromFileList', () => {
+	it('strips root prefix, keeps .pointer and sorted PDFs, and skips hidden/desktop.ini', () => {
+		const files = [
+			makeFile('b.pdf', 'pdf-b', 'Uni/Fisica/b.pdf'),
+			makeFile('a.PDF', 'pdf-a', 'Uni/Algebra/a.PDF'),
+			makeFile('.pointer', 'ptr', 'Uni/.pointer'),
+			makeFile('desktop.ini', 'ini', 'Uni/Fisica/desktop.ini'),
+			makeFile('.secret.pdf', 'sec', 'Uni/Fisica/.secret.pdf'),
+			makeFile('ignored.pdf', 'hid', 'Uni/.git/ignored.pdf'),
+			makeFile('notes.txt', 'txt', 'Uni/notes.txt'),
+			makeFile('root.pdf', 'root', 'Uni/root.pdf')
+		];
+
+		const loaded = loadFromFileList(files);
+		expect(loaded.name).toBe('Uni');
+		expect(loaded.pointerFile?.name).toBe('.pointer');
+		expect(loaded.pdfs.map((p) => p.path)).toEqual(['Algebra/a.PDF', 'Fisica/b.pdf', 'root.pdf']);
+	});
+});
+
+describe('computeFastHash', () => {
+	it('hashes entire file when size <= 128 KiB', async () => {
+		const data = new Uint8Array(1024);
+		data.fill(7);
+		const fileA = makeFile('a.pdf', data);
+
+		const modified = new Uint8Array(data);
+		modified[512] = 8;
+		const fileB = makeFile('b.pdf', modified);
+
+		const hashA = await computeFastHash(fileA);
+		const hashB = await computeFastHash(fileB);
+		expect(hashA).toMatch(/^[0-9a-f]{64}$/);
+		expect(hashA).not.toBe(hashB);
+	});
+
+	it('hashes only first 64 KiB + last 64 KiB when size > 128 KiB', async () => {
+		const size = 200_000;
+		const base = new Uint8Array(size);
+		base.fill(1);
+		base[10] = 42;
+		base[size - 10] = 99;
+
+		const middleChanged = new Uint8Array(base);
+		middleChanged[100_000] = 123;
+
+		const edgeChanged = new Uint8Array(base);
+		edgeChanged[size - 1] = 200;
+
+		const hashBase = await computeFastHash(makeFile('base.pdf', base));
+		const hashMid = await computeFastHash(makeFile('mid.pdf', middleChanged));
+		const hashEdge = await computeFastHash(makeFile('edge.pdf', edgeChanged));
+
+		expect(hashBase).toBe(hashMid);
+		expect(hashBase).not.toBe(hashEdge);
+	});
+});
+
+describe('detectDrift & extractSubjects', () => {
+	it('reports added, modified (size & hash), deleted, and ignores unchanged files', async () => {
+		const sameFile = makeFile('same.pdf', 'unchanged-content', 'Uni/Fisica/same.pdf');
+		const modSizeFile = makeFile('mod-size.pdf', 'longer-content!', 'Uni/Fisica/mod-size.pdf');
+		const modHashFile = makeFile('mod-hash.pdf', 'bbbb', 'Uni/Algebra/mod-hash.pdf');
+		const addedFile = makeFile('added.pdf', 'new-pdf', 'Uni/Quimica/added.pdf');
+
+		const sameHash = await computeFastHash(sameFile);
+		const oldHash = await computeFastHash(makeFile('old.pdf', 'aaaa'));
+
+		const payload: PointerPayload = {
+			files: [
+				{
+					path: 'Fisica/same.pdf',
+					size: sameFile.size,
+					fast_hash: sameHash,
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				},
+				{
+					path: 'Fisica/mod-size.pdf',
+					size: 3,
+					fast_hash: '00',
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				},
+				{
+					path: 'Algebra/mod-hash.pdf',
+					size: modHashFile.size,
+					fast_hash: oldHash,
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				},
+				{
+					path: 'Historia/deleted.pdf',
+					size: 50,
+					fast_hash: 'ff',
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			pages: [],
+			chunks: []
+		};
+
+		const folder = loadFromFileList([sameFile, modSizeFile, modHashFile, addedFile]);
+		const drift = await detectDrift(folder, payload);
+
+		expect(drift).toEqual({
+			added: ['Quimica/added.pdf'],
+			modified: ['Algebra/mod-hash.pdf', 'Fisica/mod-size.pdf'],
+			deleted: ['Historia/deleted.pdf']
+		});
+
+		expect(extractSubjects(payload.files)).toEqual(['Algebra', 'Fisica', 'Historia']);
+	});
+});

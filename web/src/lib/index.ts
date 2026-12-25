@@ -1,1 +1,78 @@
-// place files you want to import through the `#lib` alias in this folder.
+export {
+	DEFAULT_MODEL_ID,
+	getModelSpec,
+	MODELS_REGISTRY,
+	type ModelDtype,
+	type ModelPooling,
+	type ModelSpec,
+	type ModelsRegistry
+} from './models';
+
+export {
+	FLAG_GZIP_PAYLOAD,
+	FLAG_VECTORS_PRESENT,
+	getSubject,
+	parsePointer,
+	POINTER_MAGIC,
+	SUPPORTED_CONTAINER_VERSION,
+	SUPPORTED_SCHEMA_VERSION,
+	type ParsedPointer,
+	type ParsedPointerInvalid,
+	type ParsedPointerOk,
+	type ParsedPointerSchemaMismatch,
+	type PointerChunkTuple,
+	type PointerFileEntry,
+	type PointerFileStatus,
+	type PointerHeader,
+	type PointerPageTuple,
+	type PointerPayload
+} from './pointer';
+
+export {
+	computeFastHash,
+	createBlobUrlManager,
+	detectDrift,
+	extractSubjects,
+	isHiddenOrIgnored,
+	loadFromDirectoryHandle,
+	loadFromFileList,
+	normalizePosixPath,
+	type BlobUrlManager,
+	type DriftReport,
+	type FolderPdf,
+	type LoadedFolder
+} from './folder';
+
+export {
+	getFileName,
+	type MatchSpan,
+	type ResolvedSearchMode,
+	type SearchHit,
+	type SearchMode,
+	type SearchOptions,
+	type SearchResult,
+	type SearchSource
+} from './search/types';
+
+export { detectSearchMode, parseRegexQuery } from './search/router';
+export {
+	buildLineSnippet,
+	splitHighlights,
+	type HighlightSegment,
+	type SnippetResult
+} from './search/snippet';
+export { searchRegex } from './search/regex';
+export { Bm25Index, foldText } from './search/bm25';
+export { searchVectors } from './search/vector';
+export { mergeHybridRrf, type HybridMergeOptions } from './search/hybrid';
+
+export {
+	EmbedClient,
+	type EmbedClientStatus,
+	type EmbedDevice,
+	type EmbedProgressEvent,
+	type EmbedProgressListener,
+	type EmbedResult,
+	type WorkerRequest,
+	type WorkerResponse
+} from './worker/embed-client';

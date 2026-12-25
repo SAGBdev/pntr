@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_MODEL_ID } from '../models';
+import type { ParsedPointerOk, PointerPayload } from '../pointer';
+import { quantizeSymmetricInt8 } from '../testing/pointer-builder';
+import { Bm25Index, foldText } from './bm25';
+import { mergeHybridRrf } from './hybrid';
+import { searchRegex } from './regex';
+import { detectSearchMode, parseRegexQuery } from './router';
+import { splitHighlights } from './snippet';
+import { searchVectors } from './vector';
+
+const samplePayload: PointerPayload = {
+	files: [
+		{
+			path: 'Fisica/unidad-2.pdf',
+			size: 1000,
+			fast_hash: 'aa',
+			page_count: 2,
+			scanned_pages: [],
+			status: 'ok'
+		},
+		{
+			path: 'Algoritmos/tp12.pdf',
+			size: 2000,
+			fast_hash: 'bb',
+			page_count: 1,
+			scanned_pages: [],
+			status: 'ok'
+		}
+	],
+	pages: [
+		[
+			0,
+			1,
+			'Unidad 2: Física y Ley de Gauss\nEl flujo eléctrico depende de la carga encerrada.\nLa fórmula E=mc2 aparece como referencia histórica.'
+		],
+		[
+			0,
+			2,
+			'Ejercicios de física aplicada: TP 12\nCalcular la energía cinética en 42 joules para el problema 3.'
+		],
+		[1, 1, 'Trabajo práctico TP12 en C++\nLa complejidad temporal es O(n) usando una tabla hash.']
+	],
+	chunks: [
+		[0, 0, 80],
+		[1, 0, 60],
+		[2, 0, 75]
+	]
+};
+
+describe('detectSearchMode & parseRegexQuery', () => {
+	it('routes regex queries by delimiter or metacharacters', () => {
+		expect(detectSearchMode('/gauss/i', true)).toBe('regex');
+		expect(detectSearchMode('/\\d+/', false)).toBe('regex');
+		expect(detectSearchMode('TP\\s*\\d+', true)).toBe('regex');
+		expect(detectSearchMode('foo.*bar', true)).toBe('regex');
+		expect(detectSearchMode('[A-Z]{2}', true)).toBe('regex');
+		expect(detectSearchMode('(gauss|faraday)', true)).toBe('regex');
+		expect(detectSearchMode('^Unidad', true)).toBe('regex');
+		expect(detectSearchMode('hash.$', true)).toBe('regex');
+	});
+
+	it('routes quoted phrases and 1-2 word queries to lexical', () => {
+		expect(detectSearchMode('"ley de gauss"', true)).toBe('lexical');
+		expect(detectSearchMode('gauss', true)).toBe('lexical');
+		expect(detectSearchMode('c++ complexity', true)).toBe('lexical');
+	});
+
+	it('routes 3+ word queries to hybrid and degrades to lexical without semantic', () => {
+		expect(detectSearchMode('flujo electrico carga encerrada', true)).toBe('hybrid');
+		expect(detectSearchMode('flujo electrico carga encerrada', false)).toBe('lexical');
+	});
+
+	it('parses /pattern/flags and bare patterns with default i flag', () => {
+		expect(parseRegexQuery('/gauss/m')).toEqual({ pattern: 'gauss', flags: 'm' });
+		expect(parseRegexQuery('/gauss/')).toEqual({ pattern: 'gauss', flags: 'i' });
+		expect(parseRegexQuery('TP\\d+')).toEqual({ pattern: 'TP\\d+', flags: 'i' });
+	});
+});
+
+describe('searchRegex', () => {
+	it('matches across pages with highlight spans and subject filter', () => {
+		const res = searchRegex(samplePayload, '\\d+\\s+joules');
+		expect(res.error).toBeNull();
+		expect(res.totalMatches).toBe(1);
+		expect(res.hits[0].pageNum).toBe(2);
+		expect(splitHighlights(res.hits[0].snippet, res.hits[0].highlights)).toEqual([
+			{ text: 'Calcular la energía cinética en ', mark: false },
+			{ text: '42 joules', mark: true },
+			{ text: ' para el problema 3.', mark: false }
+		]);
+
+		const filtered = searchRegex(samplePayload, 'TP', { subject: 'Algoritmos' });
+		expect(filtered.hits).toHaveLength(1);
+		expect(filtered.hits[0].fileName).toBe('tp12.pdf');
+	});
+
+	it('returns clean error on invalid regex syntax', () => {
+		const res = searchRegex(samplePayload, '/[unclosed/');
+		expect(res.hits).toHaveLength(0);
+		expect(res.error).not.toBeNull();
+	});
+
+	it('terminates safely on zero-length matches', () => {
+		const res = searchRegex(samplePayload, '^');
+		expect(res.error).toBeNull();
+		expect(res.totalMatches).toBe(0);
+	});
+});
+
+describe('Bm25Index', () => {
+	const index = new Bm25Index(samplePayload);
+
+	it('folds Spanish diacritics and preserves exact accented highlights', () => {
+		expect(foldText('Física Eléctrica')).toBe('fisica electrica');
+
+		const res = index.search('fisica');
+		expect(res.hits.length).toBe(2);
+
+		const segments = splitHighlights(res.hits[0].snippet, res.hits[0].highlights);
+		const marked = segments.filter((s) => s.mark).map((s) => s.text.toLowerCase());
+		expect(marked).toEqual(['física']);
+	});
+
+	it('preserves technical tokens like c++, o(n), tp12, and e=mc2', () => {
+		expect(index.search('c++').hits[0]?.fileName).toBe('tp12.pdf');
+		expect(index.search('o(n)').hits[0]?.fileName).toBe('tp12.pdf');
+		expect(index.search('tp12').hits[0]?.fileName).toBe('tp12.pdf');
+		expect(index.search('e=mc2').hits[0]?.fileName).toBe('unidad-2.pdf');
+	});
+
+	it('filters by exact quoted phrases case- and diacritic-insensitively', () => {
+		const match = index.search('"flujo electrico"');
+		expect(match.hits).toHaveLength(1);
+		expect(match.hits[0].pageNum).toBe(1);
+
+		const miss = index.search('"carga electrica"');
+		expect(miss.hits).toHaveLength(0);
+	});
+});
+
+describe('searchVectors & mergeHybridRrf', () => {
+	function makeVectorIndex(): ParsedPointerOk {
+		const dims = 4;
+		const chunkVecs = [
+			new Float32Array([1, 0, 0, 0]),
+			new Float32Array([0.8, 0.6, 0, 0]),
+			new Float32Array([0, 0, 1, 0])
+		];
+		const scales = new Float32Array(3);
+		const vectors = new Int8Array(3 * dims);
+		for (let i = 0; i < 3; i++) {
+			const { scale, q } = quantizeSymmetricInt8(chunkVecs[i]);
+			scales[i] = scale;
+			vectors.set(q, i * dims);
+		}
+		return {
+			status: 'ok',
+			header: {
+				schema_version: 1,
+				indexer_version: '0.1.0',
+				generated_at: '2026-12-25T00:00:00Z',
+				model: {
+					provider: 'onnx-local',
+					id: DEFAULT_MODEL_ID,
+					dtype: 'q8',
+					dims,
+					pooling: 'mean',
+					normalize: true
+				},
+				stats: {
+					file_count: 2,
+					scanned_file_count: 0,
+					page_count: 3,
+					chunk_count: 3
+				},
+				quantization: {
+					scheme: 'per-vector-symmetric-int8',
+					scales_dtype: 'float32'
+				}
+			},
+			payload: samplePayload,
+			scales,
+			vectors,
+			modelSupported: true,
+			modelSpec: null,
+			dims
+		};
+	}
+
+	it('scores int8 quantized vectors, filters by subject, and deduplicates per page', () => {
+		const base = makeVectorIndex();
+		// Duplicate a second chunk on page 0 with a higher score to verify per-page dedup.
+		const extraVec = quantizeSymmetricInt8(new Float32Array([0.9, 0.4, 0, 0]));
+		const payload: PointerPayload = {
+			...base.payload,
+			chunks: [...base.payload.chunks, [0, 32, 80]]
+		};
+		const scales = new Float32Array([...base.scales, extraVec.scale]);
+		const vectors = new Int8Array(4 * 4);
+		vectors.set(base.vectors, 0);
+		vectors.set(extraVec.q, 12);
+
+		const idx: ParsedPointerOk = { ...base, payload, scales, vectors };
+		const res = searchVectors(idx, new Float32Array([1, 0, 0, 0]));
+		expect(res.error).toBeNull();
+		expect(res.hits).toHaveLength(3); // 4 chunks deduped to 3 pages
+		expect(res.hits[0].fileIdx).toBe(0);
+		expect(res.hits[0].pageNum).toBe(1);
+		expect(res.hits[0].score).toBeCloseTo(1, 2);
+
+		const filtered = searchVectors(idx, new Float32Array([0, 0, 1, 0]), {
+			subject: 'Algoritmos'
+		});
+		expect(filtered.hits).toHaveLength(1);
+		expect(filtered.hits[0].fileName).toBe('tp12.pdf');
+	});
+
+	it('merges lexical and semantic results with RRF and prefers highlighted snippets', () => {
+		const bm25 = new Bm25Index(samplePayload);
+		const lexical = bm25.search('fisica');
+		const semantic = searchVectors(makeVectorIndex(), new Float32Array([0.9, 0.1, 0, 0]));
+
+		const merged = mergeHybridRrf(lexical, semantic, { k: 60 });
+		expect(merged.mode).toBe('hybrid');
+		expect(merged.hits[0].fileIdx).toBe(0);
+		expect(merged.hits[0].pageNum).toBe(1);
+		expect(merged.hits[0].sources).toEqual(['lexical', 'semantic']);
+		expect(merged.hits[0].highlights.length).toBeGreaterThan(0);
+
+		const lexRank = lexical.hits.findIndex((h) => h.fileIdx === 0 && h.pageNum === 1) + 1;
+		const semRank = semantic.hits.findIndex((h) => h.fileIdx === 0 && h.pageNum === 1) + 1;
+		expect(lexRank).toBe(2);
+		expect(semRank).toBe(1);
+		expect(merged.hits[0].score).toBeCloseTo(1 / (60 + lexRank) + 1 / (60 + semRank), 6);
+	});
+});
