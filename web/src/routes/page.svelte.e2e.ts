@@ -219,7 +219,7 @@ test('loaded folder surfaces warnings, searches across modes, filters subjects, 
 			page.waitForEvent('popup'),
 			page.getByRole('button', { name: 'Open PDF' }).first().click()
 		]);
-		expect(popup.url()).toMatch(/^blob:.*#page=2$/);
+		expect(popup.url()).toMatch(/^blob:.*#page=2&view=FitH(,\d+)?$/);
 		await popup.close();
 
 		// Copy button updates label (permission granted where supported)

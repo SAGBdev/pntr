@@ -2,6 +2,7 @@ import { getSubject, type PointerPayload } from '../pointer';
 import { parseRegexQuery } from './router';
 import { buildLineSnippet } from './snippet';
 import {
+	computePagePosition,
 	getFileName,
 	type MatchSpan,
 	type SearchHit,
@@ -80,6 +81,7 @@ export function searchRegex(
 
 		totalMatches += pageMatchCount;
 		const { snippet, highlights } = buildLineSnippet(text, ranges);
+		const { pagePosition, pageArea } = computePagePosition(text, ranges[0].start);
 
 		hits.push({
 			fileIdx,
@@ -87,6 +89,8 @@ export function searchRegex(
 			fileName: getFileName(file.path),
 			subject,
 			pageNum,
+			pagePosition,
+			pageArea,
 			snippet,
 			highlights,
 			score: pageMatchCount,

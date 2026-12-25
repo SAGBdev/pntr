@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildPdfFragment,
 	computeFastHash,
 	detectDrift,
 	extractSubjects,
@@ -161,5 +162,14 @@ describe('detectDrift & extractSubjects', () => {
 		});
 
 		expect(extractSubjects(payload.files)).toEqual(['Algebra', 'Fisica', 'Historia']);
+	});
+});
+
+describe('buildPdfFragment', () => {
+	it('uses FitH for top-of-page hits and FitH,<top> for middle/bottom hits', () => {
+		expect(buildPdfFragment(4)).toBe('#page=4&view=FitH');
+		expect(buildPdfFragment(4, { pagePosition: 0.1 })).toBe('#page=4&view=FitH');
+		expect(buildPdfFragment(4, { pagePosition: 0.5 })).toBe('#page=4&view=FitH,270');
+		expect(buildPdfFragment(4, { pagePosition: 0.9 })).toBe('#page=4&view=FitH,550');
 	});
 });

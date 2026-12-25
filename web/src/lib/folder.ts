@@ -21,8 +21,12 @@ export interface DriftReport {
 	deleted: string[];
 }
 
+export interface PdfOpenOptions {
+	pagePosition?: number;
+}
+
 export interface BlobUrlManager {
-	getUrl(file: File, path: string, pageNum?: number): string;
+	getUrl(file: File, path: string, pageNum?: number, options?: PdfOpenOptions): string;
 	revokeAll(): void;
 }
 
@@ -219,18 +223,27 @@ export function extractSubjects(files: PointerFileEntry[]): string[] {
 	return Array.from(subjects).sort(comparePaths);
 }
 
+export function buildPdfFragment(pageNum: number, options?: PdfOpenOptions): string {
+	const pos = options?.pagePosition;
+	if (typeof pos === 'number' && Number.isFinite(pos) && pos > 0.15) {
+		const approxTop = Math.max(0, Math.round(Math.min(1, pos) * 700 - 80));
+		return `#page=${pageNum}&view=FitH,${approxTop}`;
+	}
+	return `#page=${pageNum}&view=FitH`;
+}
+
 export function createBlobUrlManager(): BlobUrlManager {
 	const urls = new Map<string, string>();
 
 	return {
-		getUrl(file: File, path: string, pageNum?: number): string {
+		getUrl(file: File, path: string, pageNum?: number, options?: PdfOpenOptions): string {
 			const key = normalizePosixPath(path);
 			let baseUrl = urls.get(key);
 			if (!baseUrl) {
 				baseUrl = URL.createObjectURL(file);
 				urls.set(key, baseUrl);
 			}
-			return pageNum !== undefined ? `${baseUrl}#page=${pageNum}` : baseUrl;
+			return pageNum !== undefined ? `${baseUrl}${buildPdfFragment(pageNum, options)}` : baseUrl;
 		},
 		revokeAll(): void {
 			for (const url of urls.values()) {

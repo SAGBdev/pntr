@@ -18,6 +18,7 @@
 		type EmbedDevice,
 		type EmbedProgressEvent,
 		type LoadedFolder,
+		type PageArea,
 		type ParsedPointer,
 		type ParsedPointerOk,
 		type ResolvedSearchMode,
@@ -185,6 +186,12 @@
 		if (regex > 0) parts.push(`${regex} regex`);
 		return parts.join(', ');
 	});
+
+	function formatPageArea(area: PageArea): string {
+		if (area === 'top') return 'Top';
+		if (area === 'middle') return 'Middle';
+		return 'Bottom';
+	}
 
 	function getMatchKind(hit: SearchHit): MatchKind {
 		if (hit.sources.includes('regex')) return 'regex';
@@ -476,7 +483,9 @@
 	function openPdfHit(hit: SearchHit): void {
 		if (!Object.hasOwn(pdfMap, hit.path)) return;
 		const file = pdfMap[hit.path];
-		const url = blobUrls.getUrl(file, hit.path, hit.pageNum);
+		const url = blobUrls.getUrl(file, hit.path, hit.pageNum, {
+			pagePosition: hit.pagePosition
+		});
 		window.open(url, '_blank', 'noopener,noreferrer');
 	}
 
@@ -854,7 +863,10 @@
 										<span data-match-badge={matchKind}>{matchLabel}</span>
 										<strong>{hit.fileName}</strong>
 										<span>[{hit.subject}]</span>
-										<span>p.{hit.pageNum}</span>
+										<span>
+											p.{hit.pageNum}{#if hit.pageArea}
+												· {formatPageArea(hit.pageArea)}{/if}
+										</span>
 									</header>
 									<p>
 										{#each splitHighlights(hit.snippet, hit.highlights) as seg, idx (idx)}

@@ -1,6 +1,12 @@
 import { getSubject, type ParsedPointerOk } from '../pointer';
 import { buildChunkSnippet } from './snippet';
-import { getFileName, type SearchHit, type SearchOptions, type SearchResult } from './types';
+import {
+	computePagePosition,
+	getFileName,
+	type SearchHit,
+	type SearchOptions,
+	type SearchResult
+} from './types';
 
 const DEFAULT_LIMIT = 50;
 
@@ -64,6 +70,7 @@ export function searchVectors(
 		const [fileIdx, pageNum, text] = payload.pages[pageIdx];
 		const file = payload.files[fileIdx];
 		const { snippet } = buildChunkSnippet(text, charStart, charEnd);
+		const { pagePosition, pageArea } = computePagePosition(text, charStart);
 
 		hits.push({
 			fileIdx,
@@ -71,6 +78,8 @@ export function searchVectors(
 			fileName: getFileName(file.path),
 			subject: getSubject(file.path),
 			pageNum,
+			pagePosition,
+			pageArea,
 			snippet,
 			highlights: [],
 			score,

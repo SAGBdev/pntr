@@ -1,6 +1,7 @@
 import { getSubject, type PointerPayload } from '../pointer';
 import { buildLineSnippet } from './snippet';
 import {
+	computePagePosition,
 	getFileName,
 	type MatchSpan,
 	type SearchHit,
@@ -277,6 +278,14 @@ export class Bm25Index {
 			const { doc, score } = candidates[i];
 			const ranges = this.collectHighlightRanges(doc, phrases, matchedTerms);
 			const { snippet, highlights } = buildLineSnippet(doc.text, ranges);
+			let firstOffset = 0;
+			if (ranges.length > 0) {
+				firstOffset = ranges[0].start;
+				for (let r = 1; r < ranges.length; r++) {
+					if (ranges[r].start < firstOffset) firstOffset = ranges[r].start;
+				}
+			}
+			const { pagePosition, pageArea } = computePagePosition(doc.text, firstOffset);
 
 			hits.push({
 				fileIdx: doc.fileIdx,
@@ -284,6 +293,8 @@ export class Bm25Index {
 				fileName: doc.fileName,
 				subject: doc.subject,
 				pageNum: doc.pageNum,
+				pagePosition,
+				pageArea,
 				snippet,
 				highlights,
 				score,

@@ -29,6 +29,7 @@ export {
 } from './pointer';
 
 export {
+	buildPdfFragment,
 	computeFastHash,
 	createBlobUrlManager,
 	detectDrift,
@@ -40,12 +41,15 @@ export {
 	type BlobUrlManager,
 	type DriftReport,
 	type FolderPdf,
-	type LoadedFolder
+	type LoadedFolder,
+	type PdfOpenOptions
 } from './folder';
 
 export {
+	computePagePosition,
 	getFileName,
 	type MatchSpan,
+	type PageArea,
 	type ResolvedSearchMode,
 	type SearchHit,
 	type SearchMode,

@@ -7,6 +7,7 @@ import { mergeHybridRrf } from './hybrid';
 import { searchRegex } from './regex';
 import { detectSearchMode, parseRegexQuery } from './router';
 import { buildChunkSnippet, splitHighlights } from './snippet';
+import { computePagePosition } from './types';
 import { searchVectors } from './vector';
 
 const samplePayload: PointerPayload = {
@@ -156,6 +157,15 @@ describe('buildChunkSnippet', () => {
 		const res = buildChunkSnippet(text, 0, text.length, 220);
 		expect(res.snippet).toBe('TEOREMA DEL COSENO En todo triángulo el cuadrado de un lado...');
 		expect(res.highlights).toEqual([]);
+	});
+});
+
+describe('computePagePosition', () => {
+	it('classifies offsets into top, middle, and bottom page areas', () => {
+		const text = 'x'.repeat(100);
+		expect(computePagePosition(text, 10)).toEqual({ pagePosition: 0.1, pageArea: 'top' });
+		expect(computePagePosition(text, 50)).toEqual({ pagePosition: 0.5, pageArea: 'middle' });
+		expect(computePagePosition(text, 85)).toEqual({ pagePosition: 0.85, pageArea: 'bottom' });
 	});
 });
 
