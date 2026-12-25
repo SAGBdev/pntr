@@ -1,4 +1,4 @@
-import rawRegistry from '../../../shared/models.json';
+import rawRegistry from '../../../shared/models.json' with { type: 'json' };
 
 export type ModelPooling = 'mean' | 'cls' | 'none' | 'first_token' | 'eos' | 'last_token';
 

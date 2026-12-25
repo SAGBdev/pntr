@@ -60,12 +60,13 @@ A fast, dependable, local-first search utility for university subject folders. P
 * Computes embeddings with a pinned ONNX model from `shared/models.json` and writes `.pointer` atomically (write to temp file, then rename) to prevent corruption.
 * Incremental re-indexing: skips unchanged files by comparing `(file_size, fast_hash)` against the existing `.pointer`.
 
-### 4.2 Static Web Reader (Svelte Bento UI)
-* **Layout:** Compact bento grid (inspired by `oklch.com` utility density):
-  * **Search bar cell:** Full-width input, live auto-detected mode pill (`AUTO: HYBRID` / `LEXICAL` / `REGEX`) with manual override.
-  * **Status & Health cell:** Total indexed PDFs, drift alert (*"3 new PDFs not indexed"*), scanned PDFs warning (*"2 scanned PDFs skipped"*), and model status.
-  * **Filter cell:** Clickable subfolder/subject chips derived from relative paths.
-  * **Results cell:** Scannable list showing filename, subject badge, page number, highlighted matched line/snippet, direct open button (`blob:...#page=N`), and 1-click copy (`filename p.N`).
+### 4.2 Static Web Reader (Svelte 5)
+* **UI Structure (`v0.1.0`):** Ships as **unstyled semantic HTML5** (`<main data-state="...">`, `<search>`, `<fieldset>`, `<output>`, `<progress>`, `<details>`, `<ol>`, `<mark>`) with zero CSS so search, health signals, and keyboard shortcuts can be verified before the visual styling pass:
+  * **Search section:** Full-width input (`/` shortcut to focus), live auto-detected mode badge (`AUTO: HYBRID` / `AUTO: LEXICAL` / `AUTO: REGEX`) with manual override buttons.
+  * **Status & Health section:** Indexed PDF/page/chunk counts, drift alert (*"1 added, 0 modified, 0 deleted"* with expandable file lists), scanned PDFs warning (with page numbers), extraction error list, and model status.
+  * **Filter section:** Clickable subfolder/subject buttons derived from top-level POSIX path segments.
+  * **Results section:** Ordered list showing filename, subject, page number, `<mark>`-highlighted matched line/snippet (XSS-safe segment rendering, no `{@html}`), direct open button (`blob:...#page=N`), and 1-click copy (`filename p.N`).
+* **Styling Pass (Post-`v0.1.0`):** Compact bento grid layout (inspired by `oklch.com` utility density) layered onto the existing semantic markup.
 * **Core UI States:**
   1. **No Folder Loaded:** Folder picker + 1-line `uvx` command for first-time indexing.
   2. **Missing `.pointer`:** PDFs found, no index yet → copyable `uvx pointer index` command.
@@ -156,7 +157,8 @@ Decompressed natively in the browser via `DecompressionStream('gzip')`. Avoids t
 ```
 * `files[f]`: Manifest entry for drift detection (`status`: `"ok" | "partial_scanned" | "scanned" | "error"`).
 * `pages[p]`: `[file_idx, page_num, text]` (`page_num` is 1-based to match `#page=N`).
-* `chunks[c]`: `[page_idx, char_start, char_end]`; index `c` maps 1:1 to vector `c` in Section 3.
+* `chunks[c]`: `[page_idx, char_start, char_end]`; index `c` maps 1:1 to vector `c` in Section 3 (default `chunk_chars = 800`, `overlap_chars = 120`, snapped to nearby whitespace/newlines).
+* `stats.scanned_file_count`: count of files with status `"scanned"` or `"partial_scanned"`.
 
 #### Section 3: Vectors Block (Per-Vector Symmetric `int8`)
 Total size: `chunk_count * 4 + chunk_count * dims` bytes.
@@ -168,7 +170,7 @@ Total size: `chunk_count * 4 + chunk_count * dims` bytes.
 ---
 
 ### 5.2 Curated Model Registry (`shared/models.json`)
-Single source of truth imported by both `indexer/` (Python) and `web/` (TypeScript) so weights, tokenization prefixes, and pooling never drift.
+Single source of truth imported by `web/` (TypeScript) and bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheel builds (enforced byte-equal in `indexer/tests/test_models.py`) so weights, tokenization prefixes, and pooling never drift.
 
 ```json
 {
@@ -203,7 +205,8 @@ Single source of truth imported by both `indexer/` (Python) and `web/` (TypeScri
 
 ### 5.3 Cross-OS, Sync Safety & Graceful Degradation
 * **Paths:** Always stored relative to the index root using POSIX forward slashes (e.g., `Fisica/unidad-2.pdf`). Never store drive letters or absolute paths.
-* **Change Detection:** Use `(file_size, fast_hash)` where `fast_hash` is SHA-256 of the first 64 KB + last 64 KB of the file—avoiding false re-indexes from Windows/Linux `mtime` drift.
+* **Change Detection:** Use `(file_size, fast_hash)` where `fast_hash` is the lowercase hex SHA-256 of the entire file when `size <= 128 KiB` (`131072` B), or the first `64 KiB` (`65536` B) concatenated with the last `64 KiB` otherwise—avoiding false re-indexes from Windows/Linux `mtime` drift while staying identical across Python and the browser's `File.slice()`.
+* **Ignored Files:** Hidden directories/files (any path segment starting with `.`, except root `.pointer` when reading) and `desktop.ini` are ignored; `.pdf` matching is case-insensitive.
 * **Single File:** No sidecar `-wal`/`-shm` files so folder syncing between Windows and Linux cannot corrupt the index.
 * **`schema_version` / `container_version` mismatch:** Block loading and display a single status card with the copyable re-index command.
 * **`model.id` mismatch (not in `shared/models.json`, compatible schema):** Keep **regex and lexical search 100% active**; disable semantic mode with a visible badge prompting a re-index.
@@ -224,12 +227,12 @@ Single source of truth imported by both `indexer/` (Python) and `web/` (TypeScri
   ├── SPEC.md
   ├── shared/
   │   └── models.json          # Single source of truth for SUPPORTED_MODELS
-  ├── indexer/                 # Python package (uv / pyproject.toml)
+  ├── indexer/                 # Python package (uv / pyproject.toml, bundles models.json)
   ├── web/                     # Static SvelteKit 5 app (pnpm + adapter-static)
   └── fixtures/
       ├── parity_py.py         # Python onnxruntime reference generator (uv run)
       ├── parity_js.mjs        # JS @huggingface/transformers cosine parity check
-      └── pdfs/                # Small real messy PDFs (incl. 1 scanned)
+      └── pdfs/                # Local gitignored test PDFs (not committed)
   ```
 
 ---
