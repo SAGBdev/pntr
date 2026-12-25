@@ -54,5 +54,8 @@
 			"version": "^26.15.1",
 			"onFail": "download"
 		}
+	},
+	"dependencies": {
+		"@huggingface/transformers": "^4.3.2"
 	}
 }
