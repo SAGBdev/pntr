@@ -1,42 +1,108 @@
 # university-pointer-experiment
 
-Fast, local-first search utility for university subject folders. Index a folder of PDFs offline into a single portable `.pointer` file, then search it client-side with regex, custom BM25 lexical search (Spanish diacritic folding + exact phrases), and multilingual semantic/hybrid search — jumping straight to `blob:...#page=N` in your browser's built-in PDF viewer.
+Fast, local-first search for university subject PDF folders. Point it at a folder, search by keyword, exact phrase, regex, or meaning, and jump straight to the matching page (`#page=N`) in your browser's built-in PDF viewer.
 
-See [SPEC.md](SPEC.md) for the full architecture and `.pointer` v1 binary format.
+See [SPEC.md](SPEC.md) for the full design and `.pointer` v1 binary format.
 
-> **v0.1.0 Note:** The Svelte 5 web reader ships intentionally **unstyled** (pure semantic HTML5 structure) so search, health signals, and workflows work end-to-end before the styling pass.
+> **v0.1.0 Note:** The Svelte 5 web reader ships intentionally **unstyled** (semantic HTML5 only) so you can test every workflow before the styling pass.
 
-## Requirements
-- **Indexer:** [`uv`](https://docs.astral.sh/uv/) (Python 3.12–3.14; `onnxruntime` does not yet ship 3.15 wheels)
-- **Web Reader:** Node.js 26+ and `pnpm` 12+
+---
 
-## Quick Start
+## How It Works (There Is No Backend Server)
 
-### 1. Index a PDF folder (offline CLI)
-Linux / macOS / Windows:
+Nothing runs continuously in the background. The project is split into **two separate pieces**:
 
-```bash
-uvx --from ./indexer pointer index /path/to/subject-folder
+1. **The Indexer (`indexer/`, one-shot Python CLI):** You run it once when you add or change PDFs. It extracts text from every PDF in a folder, computes quantized semantic embeddings, writes a single `.pointer` file at the root of that folder, and **exits**.
+2. **The Web Reader (`web/`, static Svelte 5 app):** Runs 100% in your browser. It reads `.pointer` and your PDFs in read-only mode — no API, no database, no server required for daily searching.
+
+```text
+[Only when adding or changing PDFs]
+  Your PDF folder ──▶ pointer index <folder> ──▶ writes .pointer inside folder (then exits)
+
+[Daily searching — zero backend]
+  Your PDF folder + .pointer ──▶ Browser (pnpm dev or GitHub Pages)
+                                   ├── Regex & BM25 lexical search (instant)
+                                   ├── Semantic query embedding (Web Worker ONNX)
+                                   └── Click "Open PDF" ──▶ new tab at blob:...#page=N
 ```
 
-Re-running skips unchanged PDFs using `(file_size, fast_hash)` (full SHA-256 up to 128 KiB, else first 64 KiB + last 64 KiB). Pass `--force` to rebuild from scratch.
+Because `.pointer` is a single self-contained file with relative POSIX paths, you can copy or sync the folder between Linux and Windows and searching keeps working without re-indexing.
 
-### 2. Run the static Web Reader
+---
+
+## Try It Right Now
+
+### 1. Index a folder of PDFs (skip if already indexed)
+
+`uvx` downloads dependencies into an isolated cache and runs the CLI without leaving a Python server running.
+
 ```bash
-pnpm --dir web install
+# Example: index your local test folder
+uvx --from ./indexer pointer index fixtures/pdfs
+```
+
+> If you already ran the indexer on `fixtures/pdfs`, `fixtures/pdfs/.pointer` is already there — re-running finishes in milliseconds and skips unchanged files.
+
+On the first run, the indexer downloads `Xenova/multilingual-e5-small` (~118 MB) into your Hugging Face cache (`~/.cache/huggingface/hub/`). Subsequent runs are fully offline.
+
+### 2. Start the Web Reader
+
+```bash
 pnpm --dir web dev
 ```
 
-Or build the static bundle (`web/build/`):
+Open the local URL Vite prints (typically `http://localhost:5173`).
 
-```bash
-pnpm --dir web build
-pnpm --dir web preview
+*(For a production static build instead of the dev server: `pnpm --dir web build && pnpm --dir web preview`.)*
+
+### 3. Pick the folder and search
+
+1. Click **Open folder** (Chromium) or **Choose folder** (Firefox/Safari fallback) and select `fixtures/pdfs` (or any folder containing a `.pointer` file).
+2. Try different queries — the mode pill updates automatically, and you can override it anytime:
+   - **Lexical (accents folded automatically):** `hiperbola` (matches `hipérbola`)
+   - **Exact phrase:** `"producto escalar"`
+   - **Regex:** `/\bSEL\b/` or `/\(\d+\.\d+\)/`
+   - **Hybrid (lexical + semantic):** `como calcular el determinante de una matriz`
+3. Press **`/`** anytime to jump back to the search box, filter by subfolder/subject button, copy `filename p.N` citations, or click **Open PDF** to open that exact page in a new tab.
+
+---
+
+## What to Expect During Daily Use
+
+- **Warm-up:** Regex and lexical search work **immediately** as soon as the folder loads. On the very first visit, the browser downloads `Xenova/multilingual-e5-small` (~118 MB) into browser cache inside a Web Worker; after that, it loads in ~1 second offline.
+- **Scanned / image-only PDFs:** The indexer detects pages with no extractable text and lists them under **Scanned PDFs warning** (no OCR in v1).
+- **Drift warning:** If you add, edit, or delete PDFs inside the folder later, the reader flags them immediately while keeping search working on already-indexed files. Just re-run the indexer:
+
+  ```bash
+  uvx --from ./indexer pointer index /path/to/your/folder
+  ```
+
+  Unchanged PDFs are skipped via `(file_size, fast_hash)` (full SHA-256 up to 128 KiB, else first 64 KiB + last 64 KiB), so updates take a fraction of a second.
+
+### CLI Options
+
+```text
+pointer index <dir> [--force] [--model <id>] [--batch-size <n>]
 ```
 
-Open the app, select your indexed folder (read-only), and search immediately. Regex and lexical modes work instantly while the quantized ONNX model (`Xenova/multilingual-e5-small`, ~118 MB, cached in the browser) warms up in a Web Worker. Press `/` to focus the search box.
+- `--force`: rebuild `.pointer` from scratch instead of reusing unchanged files.
+- `--model <id>`: choose a model ID from `shared/models.json` (default: `multilingual-e5-small`).
+- `--batch-size <n>`: embedding batch size (default: `32`).
 
-> **Static hosting note:** The bundled ONNX Runtime WASM binary (`ort-wasm-simd-threaded.asyncify-*.wasm`) is ~26.9 MB uncompressed (~6.8 MB gzipped). GitHub Pages (via GitHub Actions `actions/upload-pages-artifact`) and self-hosting work out of the box. Cloudflare Pages enforces a 25 MiB per-file limit, which requires loading the WASM binary from a CDN via `env.backends.onnx.wasm.wasmPaths`.
+---
+
+## Requirements
+
+- **Indexer:** [`uv`](https://docs.astral.sh/uv/) (Python 3.12–3.14; `onnxruntime` does not yet publish 3.15 wheels).
+- **Web Reader:** Node.js 26+ and `pnpm` 12+.
+
+---
+
+## Static Hosting Note
+
+The bundled ONNX Runtime WASM binary (`ort-wasm-simd-threaded.asyncify-*.wasm`) is ~26.9 MB uncompressed (~6.8 MB gzipped). **GitHub Pages** (via GitHub Actions `actions/upload-pages-artifact`) and self-hosting work out of the box. Cloudflare Pages enforces a 25 MiB per-file limit, which requires loading the WASM binary from a CDN via `env.backends.onnx.wasm.wasmPaths`.
+
+---
 
 ## Verification
 
@@ -55,11 +121,13 @@ pnpm --dir web exec playwright test
 ```
 
 ## Repo Layout
-- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheels and checked for byte equality by `pytest`).
-- `indexer/` — Python CLI indexer (`PyMuPDF`, `onnxruntime`, `tokenizers>=1.0`, `numpy`, `huggingface-hub`).
+
+- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
+- `indexer/` — one-shot Python CLI indexer (`PyMuPDF`, `onnxruntime`, `tokenizers>=1.0`, `numpy`, `huggingface-hub`).
 - `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.pointer` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
 - `fixtures/` — Python-vs-JS ONNX parity scripts (`fixtures/pdfs/` is gitignored for local PDFs).
 
 ## Licensing
+
 - `indexer/` uses **PyMuPDF** (**AGPLv3**).
 - `Xenova/multilingual-e5-small` (and upstream `intfloat/multilingual-e5-small`) is **MIT**.
