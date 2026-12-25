@@ -1,16 +1,27 @@
 [project]
 name = "indexer"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local-first PDF indexer CLI producing portable .pointer indexes"
 readme = "README.md"
 authors = [
     { name = "Santiago Gonzalez", email = "santiagogonzalezbogado@gmail.com" }
 ]
 requires-python = ">=3.12,<3.15"
-dependencies = []
+dependencies = [
+    "huggingface-hub>=0.25",
+    "numpy>=2.0",
+    "onnxruntime>=1.19",
+    "pymupdf>=1.25",
+    "tokenizers>=1.0",
+]
 
 [project.scripts]
 pointer = "indexer:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

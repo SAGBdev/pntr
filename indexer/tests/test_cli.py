@@ -1,0 +1,185 @@
+"""End-to-end tests for pointer CLI and incremental indexing."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pymupdf
+import pytest
+
+from indexer import cli
+from indexer.container import build_header, read_pointer, write_pointer_atomic
+from indexer.models import ModelSpec, get_model
+
+
+def _make_pdf(path: Path, pages: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        if text:
+            page.insert_text((72, 72), text)
+    doc.save(path)
+    doc.close()
+
+
+def _make_image_pdf(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 10, 10), False)
+    pix.clear_with(200)
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_image(pymupdf.Rect(10, 10, 60, 60), stream=pix.tobytes("png"))
+    doc.save(path)
+    doc.close()
+
+
+class FakeEmbedder:
+    """Deterministic offline embedder matching ModelSpec dimensions."""
+
+    def __init__(self, spec: ModelSpec) -> None:
+        self.spec = spec
+        self.embedded_texts: list[str] = []
+
+    def embed_passages(
+        self,
+        texts: list[str],
+        batch_size: int = 32,
+        progress_cb: Callable[[int, int], None] | None = None,
+    ) -> np.ndarray:
+        self.embedded_texts.extend(texts)
+        out = np.zeros((len(texts), self.spec.dims), dtype=np.float32)
+        for i, text in enumerate(texts):
+            digest = hashlib.sha256(text.encode("utf-8")).digest()
+            seed = int.from_bytes(digest[:4], "little")
+            rng = np.random.default_rng(seed)
+            vec = rng.standard_normal(self.spec.dims).astype(np.float32)
+            vec /= np.linalg.norm(vec)
+            out[i] = vec
+        if progress_cb is not None:
+            progress_cb(len(texts), len(texts))
+        return out
+
+
+def test_cli_full_and_incremental_lifecycle(tmp_path: Path) -> None:
+    folder = tmp_path / "subject"
+    _make_pdf(folder / "algebra" / "unidad1.pdf", ["Vectores en R3 y producto escalar."])
+    _make_pdf(folder / "fisica" / "gauss.pdf", ["Ley de Gauss y flujo eléctrico."])
+    _make_image_pdf(folder / "scanned.pdf")
+    (folder / "broken.pdf").write_bytes(b"corrupt")
+
+    created_embedders: list[FakeEmbedder] = []
+
+    def factory(spec: ModelSpec) -> FakeEmbedder:
+        emb = FakeEmbedder(spec)
+        created_embedders.append(emb)
+        return emb
+
+    # 1. Initial index
+    s1 = cli.index_directory(folder, embedder_factory=factory)
+    assert s1.total_files == 4
+    assert s1.reused_files == 0
+    assert s1.indexed_files == 4
+    assert s1.scanned_files == 1
+    assert s1.error_files == 1
+    assert s1.chunk_count == 2
+    assert len(created_embedders) == 1
+    assert len(created_embedders[0].embedded_texts) == 2
+
+    data1 = read_pointer(folder / ".pointer")
+    paths1 = [f["path"] for f in data1.payload["files"]]
+    assert paths1 == [
+        "algebra/unidad1.pdf",
+        "broken.pdf",
+        "fisica/gauss.pdf",
+        "scanned.pdf",
+    ]
+    gauss_vec_1 = data1.vectors[1].copy()
+    gauss_scale_1 = data1.scales[1]
+
+    # 2. Incremental re-run with no changes: error file retried (0 chunks), valid files reused,
+    #    embedder must NOT be instantiated!
+    created_embedders.clear()
+    s2 = cli.index_directory(folder, embedder_factory=factory)
+    assert s2.reused_files == 3
+    assert s2.indexed_files == 1  # broken.pdf retried
+    assert s2.error_files == 1
+    assert created_embedders == []
+
+    # 3. Modify algebra/unidad1.pdf and remove broken.pdf -> only modified file embedded;
+    #    fisica/gauss.pdf vector stays byte-identical with remapped indices.
+    _make_pdf(
+        folder / "algebra" / "unidad1.pdf",
+        ["Transformación de matrices y determinantes."],
+    )
+    (folder / "broken.pdf").unlink()
+    created_embedders.clear()
+    s3 = cli.index_directory(folder, embedder_factory=factory)
+    assert s3.total_files == 3
+    assert s3.reused_files == 2
+    assert s3.indexed_files == 1
+    assert s3.error_files == 0
+    assert len(created_embedders) == 1
+    assert len(created_embedders[0].embedded_texts) == 1
+
+    data3 = read_pointer(folder / ".pointer")
+    assert [f["path"] for f in data3.payload["files"]] == [
+        "algebra/unidad1.pdf",
+        "fisica/gauss.pdf",
+        "scanned.pdf",
+    ]
+    # Verify chunk 1 maps to fisica/gauss.pdf page 1 and preserved exact vector/scale.
+    gauss_page_idx = data3.payload["chunks"][1][0]
+    assert data3.payload["pages"][gauss_page_idx][0] == 1
+    assert "Gauss" in data3.payload["pages"][gauss_page_idx][2]
+    assert data3.scales[1] == gauss_scale_1
+    assert np.array_equal(data3.vectors[1], gauss_vec_1)
+
+    # 4. --force rebuilds everything
+    created_embedders.clear()
+    s4 = cli.index_directory(folder, force=True, embedder_factory=factory)
+    assert s4.reused_files == 0
+    assert s4.indexed_files == 3
+    assert len(created_embedders) == 1
+    assert len(created_embedders[0].embedded_texts) == 2
+
+    # 5. Corrupted existing .pointer falls back to rebuild
+    (folder / ".pointer").write_bytes(b"garbage")
+    created_embedders.clear()
+    s5 = cli.index_directory(folder, embedder_factory=factory)
+    assert s5.reused_files == 0
+    assert s5.indexed_files == 3
+    assert len(created_embedders) == 1
+
+    # 6. Model mismatch in existing .pointer falls back to rebuild
+    model = get_model()
+    bad_header = build_header(model, [], [], [])
+    bad_header["model"]["id"] = "other-model"
+    write_pointer_atomic(
+        folder / ".pointer",
+        bad_header,
+        {"files": [], "pages": [], "chunks": []},
+        np.empty((0,), dtype=np.float32),
+        np.empty((0, model.dims), dtype=np.int8),
+    )
+    created_embedders.clear()
+    s6 = cli.index_directory(folder, embedder_factory=factory)
+    assert s6.reused_files == 0
+    assert s6.indexed_files == 3
+    assert len(created_embedders) == 1
+
+
+def test_cli_main_entrypoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "docs"
+    _make_pdf(folder / "hello.pdf", ["Hello world from pointer CLI."])
+    monkeypatch.setattr(cli, "OnnxEmbedder", FakeEmbedder)
+
+    cli.main(["index", str(folder)])
+    assert (folder / ".pointer").is_file()
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["index", str(tmp_path / "missing")])
+    assert excinfo.value.code != 0

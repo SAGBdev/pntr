@@ -1,2 +1,5 @@
-def main() -> None:
-    print("Hello from indexer!")
+"""pointer CLI package."""
+
+from .cli import main
+
+__all__ = ["main"]
