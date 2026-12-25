@@ -4,6 +4,14 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
+	server: {
+		fs: {
+			allow: ['..']
+		}
+	},
+	worker: {
+		format: 'es'
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {

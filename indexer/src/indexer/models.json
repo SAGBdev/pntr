@@ -1,0 +1,23 @@
+{
+  "default_model": "multilingual-e5-small",
+  "models": {
+    "multilingual-e5-small": {
+      "id": "multilingual-e5-small",
+      "provider": "onnx-local",
+      "hf_repo": "Xenova/multilingual-e5-small",
+      "onnx_file": "onnx/model_quantized.onnx",
+      "license": "MIT",
+      "dtype": "q8",
+      "dims": 384,
+      "max_tokens": 512,
+      "pooling": "mean",
+      "normalize": true,
+      "prefixes": {
+        "query": "query: ",
+        "passage": "passage: "
+      },
+      "languages": ["es", "en", "multilingual"],
+      "approx_size_mb": 118
+    }
+  }
+}
