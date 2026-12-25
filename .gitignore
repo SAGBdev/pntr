@@ -1,0 +1,5 @@
+.venv/
+node_modules/
+web/build/
+fixtures/py_vectors.json
+.pointer
