@@ -3,8 +3,12 @@ import {
 	type FeatureExtractionPipeline,
 	type ProgressInfo
 } from '@huggingface/transformers';
-import type { ModelSpec } from '../models';
+import type { ModelDtype, ModelSpec } from '../models';
 import type { EmbedDevice, WorkerRequest, WorkerResponse } from './embed-client';
+
+// CPU-oriented int8 ONNX ops (DynamicQuantizeLinear / MatMulInteger) hit slow
+// CPU-fallback roundtrips under WebGPU, so run them directly on WASM SIMD.
+const WASM_PREFERRED_DTYPES = new Set<ModelDtype>(['q8', 'int8', 'uint8']);
 
 interface WorkerScope {
 	postMessage(message: WorkerResponse, transfer?: Transferable[]): void;
@@ -57,7 +61,7 @@ async function handleInit(model: ModelSpec): Promise<void> {
 		return;
 	}
 
-	const tryWebGpu = await supportsWebGpu();
+	const tryWebGpu = !WASM_PREFERRED_DTYPES.has(model.dtype) && (await supportsWebGpu());
 	let activeDevice: EmbedDevice;
 
 	try {

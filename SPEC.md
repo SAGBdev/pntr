@@ -45,7 +45,7 @@ A fast, dependable, local-first search utility for university subject folders. P
 ### Why This Split & Runtime Choice
 * **Heavy work runs natively:** Native PDF extraction handles broken academic PDFs reliably, and native ONNX Runtime embeds hundreds of pages quickly across CPU cores.
 * **Daily work has zero friction:** Searching only embeds a single short query (5–15 words) in a Web Worker, keeping the reader completely static and instantly accessible from a bookmark.
-* **Why ONNX (over Model2Vec / GGUF / Candle):** ONNX is the only mature format with pre-compiled, zero-build runtimes in both Python (`onnxruntime`) and the browser (`@huggingface/transformers` with WebGPU + WASM fallback) sharing identical weights, while retaining full transformer semantic quality for conceptual queries.
+* **Why ONNX (over Model2Vec / GGUF / Candle):** ONNX is the only mature format with pre-compiled, zero-build runtimes in both Python (`onnxruntime`) and the browser (`@huggingface/transformers`: WASM SIMD for `q8`/`int8` quantized models to avoid WebGPU CPU-fallback overhead, WebGPU with WASM fallback for `fp16`/`fp32` models) sharing identical weights, while retaining full transformer semantic quality for conceptual queries.
 * **No write-permission lock-in:** Because the browser only *reads* the directory, it works with `showDirectoryPicker` on Chromium and falls back to `<input webkitdirectory>` on Firefox/Safari.
 
 ---
@@ -61,12 +61,13 @@ A fast, dependable, local-first search utility for university subject folders. P
 * Incremental re-indexing: skips unchanged files by comparing `(file_size, fast_hash)` against the existing `.pointer`.
 
 ### 4.2 Static Web Reader (Svelte 5)
-* **UI Structure (`v0.1.0`):** Ships as **unstyled semantic HTML5** (`<main data-state="...">`, `<search>`, `<fieldset>`, `<output>`, `<progress>`, `<details>`, `<ol>`, `<mark>`) with zero CSS so search, health signals, and keyboard shortcuts can be verified before the visual styling pass:
-  * **Search section:** Full-width input (`/` shortcut to focus), live auto-detected mode badge (`AUTO: HYBRID` / `AUTO: LEXICAL` / `AUTO: REGEX`) with manual override buttons.
-  * **Status & Health section:** Indexed PDF/page/chunk counts, drift alert (*"1 added, 0 modified, 0 deleted"* with expandable file lists), scanned PDFs warning (with page numbers), extraction error list, and model status.
+* **UI Structure (`v0.1.0` → pre-styling):** Semantic HTML5 (`<main data-state="...">`, `<search>`, `<fieldset>`, `<output>`, `<progress>`, `<details>`, `<ol>`, `<mark>`) with minimal utility styles for active toggle state and match-type badges so search, health signals, and keyboard shortcuts can be verified before the full visual styling pass:
+  * **Search section:** Full-width input (`/` shortcut to focus), live auto-detected mode badge (`AUTO → HYBRID` / `AUTO → LEXICAL` / `AUTO → REGEX`) with live ONNX pending/running indicators and explicit override buttons (`Auto`, `Hybrid (Lexical + ONNX)`, `Lexical (Words)`, `Regex (/pattern/)`).
+  * **Progressive Search Timing:** Regex and lexical BM25 run **immediately** on every keystroke; ONNX semantic embedding is **debounced by 300 ms** during typing (cancelled/run immediately on Enter, mode change, or subject filter change).
+  * **Status & Health section:** Indexed PDF/page/chunk counts, drift alert (*"1 added, 0 modified, 0 deleted"* with expandable file lists), scanned PDFs warning (with page numbers), extraction error list, and model status (`warming up` / `ready (wasm|webgpu)` / `unsupported`).
   * **Filter section:** Clickable subfolder/subject buttons derived from top-level POSIX path segments.
-  * **Results section:** Ordered list showing filename, subject, page number, `<mark>`-highlighted matched line/snippet (XSS-safe segment rendering, no `{@html}`), direct open button (`blob:...#page=N`), and 1-click copy (`filename p.N`).
-* **Styling Pass (Post-`v0.1.0`):** Compact bento grid layout (inspired by `oklch.com` utility density) layered onto the existing semantic markup.
+  * **Results section:** Ordered list with color-coded per-result match badges (`LEXICAL`, `LEXICAL + SEMANTIC (XX%)`, `SEMANTIC · ONNX (XX%)`, `REGEX`), filename, subject, page number, `<mark>`-highlighted lexical/regex line snippets or cleaned chunk previews (skipping bare page-number / 1-char leading lines; XSS-safe segment rendering, no `{@html}`), direct open button (`blob:...#page=N`), and 1-click copy (`filename p.N`).
+* **Styling Pass (`v0.2.0`):** Compact bento grid layout (inspired by `oklch.com` utility density) layered onto the existing semantic markup.
 * **Core UI States:**
   1. **No Folder Loaded:** Folder picker + 1-line `uvx` command for first-time indexing.
   2. **Missing `.pointer`:** PDFs found, no index yet → copyable `uvx pointer index` command.
@@ -75,8 +76,8 @@ A fast, dependable, local-first search utility for university subject folders. P
   5. **Version / Model Mismatch:** Schema mismatch blocks cleanly; model mismatch keeps regex + lexical live and dims semantic mode.
 * **Auto-Routing Rules:**
   * **Regex:** Triggered by `/pattern/` or regex metacharacters (`\d+`, `.*`, `[A-Z]`, `^`, `$`). Runs against raw extracted page text.
-  * **Lexical:** Triggered by quoted phrases (`"Gauss's law"`) or short 1–2 word technical terms/acronyms. Runs BM25/exact token search.
-  * **Hybrid (Default):** For longer or conceptual queries, runs both lexical and vector similarity, merging results via Reciprocal Rank Fusion (RRF).
+  * **Lexical:** Triggered by quoted phrases (`"Gauss's law"`) or short 1–2 word technical terms/acronyms. Runs accent-folded BM25 with exact + 3+ char prefix matching (exact tokens ranked above prefix matches).
+  * **Hybrid (Default):** For longer or conceptual queries, runs both lexical and vector similarity, merging results via Reciprocal Rank Fusion (RRF) while preserving ONNX similarity scores.
 
 ---
 
@@ -251,4 +252,17 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 - [x] **Embedding Runtime & Model:** ONNX (`Xenova/multilingual-e5-small`, MIT) chosen over Model2Vec/GGUF/Candle for cross-runtime parity and transformer semantic quality.
 - [x] **Run ONNX Parity Verification:** Verified locally via `uv run fixtures/parity_py.py && node fixtures/parity_js.mjs` on 8 Spanish/English academic strings using `Xenova/multilingual-e5-small` (`onnx/model_quantized.onnx`). Result: `min float32 cosine = 1.000000` (single-item, > 0.999), `min int8 dot score = 0.999470` (per-vector symmetric `int8`), cached JS model load `1002.7 ms`, warm single-query latency `5.63 ms` (Python) / `6.08 ms` (JS Node, < 500 ms). Note: `DynamicQuantizeLinear` shows ~0.003–0.005 cosine drift when short and long sequences share a padded batch; indexer should bucket chunks by length when batching.
 - [x] **PDF Extractor License Choice:** `PyMuPDF` (`pymupdf`, AGPLv3) selected for strong academic PDF text extraction quality.
-- [x] **Lexical Engine in Browser:** Custom BM25 (~100 lines TS, zero extra dependencies) for full control over Spanish diacritic folding, technical tokens, exact quoted phrases, and snippet highlighting.
+- [x] **Lexical Engine in Browser:** Custom BM25 (~100 lines TS, zero extra dependencies) for full control over Spanish diacritic folding, technical tokens, exact quoted phrases, 3+ char prefix matching, and snippet highlighting.
+- [x] **Browser ONNX Backend Selection (`q8` → WASM):** Int8-quantized ONNX models (`q8`/`int8`/`uint8`) use CPU-oriented `DynamicQuantizeLinear` / `MatMulInteger` ops that trigger slow CPU-fallback roundtrips under WebGPU; route int8 dtypes directly to `wasm` SIMD and reserve `webgpu` (with `wasm` fallback) for `fp16`/`fp32` models.
+
+---
+
+## 9. `v0.2.0` Roadmap
+- [x] **300 ms Semantic Debounce:** Keep lexical/regex instant on keystroke while debouncing ONNX embedding; cancel/flush immediately on submit, mode switch, or subject filter.
+- [x] **Obvious Search Modes & Match Badges:** Explicit mode labels, active button highlights, live ONNX pending/running indicators, and color-coded per-result match badges (`LEXICAL`, `LEXICAL + SEMANTIC`, `SEMANTIC · ONNX`, `REGEX`) with ONNX similarity %.
+- [x] **BM25 Prefix Matching & Semantic Chunk Snippets:** 3+ char token prefix matching in BM25 and cleaned chunk excerpts skipping bare page-number / 1-char lines.
+- [x] **Route `q8` Models to WASM SIMD:** Avoid WebGPU CPU-fallback latency on quantized ONNX models.
+- [ ] **Hybrid Ranking Cleanup:** Filter common ES/EN stopwords in BM25 (outside quoted phrases) and apply a semantic relevance cutoff so weak tail hits don't fill all 50 slots.
+- [ ] **Remember Last Opened Folder (Chromium):** Persist `FileSystemDirectoryHandle` in IndexedDB for 1-click folder reopen.
+- [ ] **Compact Bento-Grid Styling Pass & Keyboard Navigation:** Utility-dense styling (light/dark) + `↑`/`↓`/`Enter` result navigation.
+- [ ] **GitHub Pages Deployment & `v0.2.0` Release Prep:** Add GitHub Actions Pages workflow, update copyable `uvx` command to the GitHub URL, document Windows/WSL2 workflow in `README.md`, and bump versions to `0.2.0`.
