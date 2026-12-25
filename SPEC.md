@@ -246,6 +246,6 @@ Single source of truth imported by both `indexer/` (Python) and `web/` (TypeScri
 ## 8. Open Questions & Decisions Before Coding
 - [x] **`.pointer` Binary Container:** Custom 24-byte little-endian preamble (`PNTR`) + uncompressed JSON header + gzipped JSON payload + 4-byte aligned per-vector symmetric `int8` vectors block.
 - [x] **Embedding Runtime & Model:** ONNX (`Xenova/multilingual-e5-small`, MIT) chosen over Model2Vec/GGUF/Candle for cross-runtime parity and transformer semantic quality.
-- [ ] **Run ONNX Parity Verification:** Execute `fixtures/parity_py.py` and `fixtures/parity_js.mjs` locally to confirm `cosine_similarity > 0.999` and measure query latency.
-- [ ] **PDF Extractor License Choice:** Decide between `PyMuPDF` (AGPLv3) and `pypdfium2` (Apache-2.0/BSD) before locking `indexer/pyproject.toml`.
-- [ ] **Lexical Engine in Browser:** MiniSearch vs. Orama vs. a lightweight custom BM25 over the loaded page text.
+- [x] **Run ONNX Parity Verification:** Verified locally via `uv run fixtures/parity_py.py && node fixtures/parity_js.mjs` on 8 Spanish/English academic strings using `Xenova/multilingual-e5-small` (`onnx/model_quantized.onnx`). Result: `min float32 cosine = 1.000000` (single-item, > 0.999), `min int8 dot score = 0.999470` (per-vector symmetric `int8`), cached JS model load `1002.7 ms`, warm single-query latency `5.63 ms` (Python) / `6.08 ms` (JS Node, < 500 ms). Note: `DynamicQuantizeLinear` shows ~0.003–0.005 cosine drift when short and long sequences share a padded batch; indexer should bucket chunks by length when batching.
+- [x] **PDF Extractor License Choice:** `PyMuPDF` (`pymupdf`, AGPLv3) selected for strong academic PDF text extraction quality.
+- [x] **Lexical Engine in Browser:** Custom BM25 (~100 lines TS, zero extra dependencies) for full control over Spanish diacritic folding, technical tokens, exact quoted phrases, and snippet highlighting.
