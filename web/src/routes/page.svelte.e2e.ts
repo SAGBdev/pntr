@@ -185,10 +185,19 @@ test('loaded folder surfaces warnings, searches across modes, filters subjects, 
 		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
 
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+		const driftPill = page.getByText('1 drift');
+		await expect(driftPill).toBeVisible();
+		await driftPill.click();
 		await expect(page.getByText('Drift warning: 1 added, 0 modified, 0 deleted')).toBeVisible();
+		await driftPill.click();
+
+		const scannedPill = page.getByText('1 scanned');
+		await expect(scannedPill).toBeVisible();
+		await scannedPill.click();
 		await expect(
 			page.getByText('Scanned PDFs warning: 1 file with image-only pages')
 		).toBeVisible();
+		await scannedPill.click();
 
 		const searchInput = page.locator('#search-input');
 

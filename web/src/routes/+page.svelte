@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import {
 		Bm25Index,
 		clearLastFolderHandle,
@@ -8,6 +8,7 @@
 		detectSearchMode,
 		EmbedClient,
 		extractSubjects,
+		getSubject,
 		loadFromDirectoryHandle,
 		loadFromFileList,
 		loadLastFolderHandle,
@@ -16,13 +17,11 @@
 		saveLastFolderHandle,
 		searchRegex,
 		searchVectors,
-		splitHighlights,
 		verifyReadPermission,
 		type DriftReport,
 		type EmbedDevice,
 		type EmbedProgressEvent,
 		type LoadedFolder,
-		type PageArea,
 		type ParsedPointer,
 		type ParsedPointerOk,
 		type ResolvedSearchMode,
@@ -30,6 +29,12 @@
 		type SearchHit,
 		type SearchMode
 	} from '#lib';
+	import EmptyState from '#lib/components/EmptyState.svelte';
+	import HeaderBar from '#lib/components/HeaderBar.svelte';
+	import HealthPanel from '#lib/components/HealthPanel.svelte';
+	import ResultRow from '#lib/components/ResultRow.svelte';
+	import SearchBar from '#lib/components/SearchBar.svelte';
+	import SubjectFilter from '#lib/components/SubjectFilter.svelte';
 
 	type AppState = 'empty' | 'missing-index' | 'schema-mismatch' | 'invalid-index' | 'loaded';
 	type SemanticState = 'idle' | 'unsupported' | 'warming-up' | 'ready' | 'error';
@@ -39,14 +44,17 @@
 		showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandle>;
 	}
 
+	const THEME_STORAGE_KEY = 'pointer-theme';
 	const INDEX_COMMAND = 'uvx --from ./indexer pointer index <folder>';
-	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/ (press / to focus)';
+	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/';
 	const DEFAULT_SEARCH_LIMIT = 50;
 	const SEMANTIC_CANDIDATE_LIMIT = 25;
 	const SEMANTIC_MIN_SCORE = 0.79;
 	const SEMANTIC_MAX_DROP = 0.08;
 	const HYBRID_LEXICAL_WEIGHT = 1.4;
 	const SEMANTIC_DEBOUNCE_MS = 300;
+
+	let theme = $state<'dark' | 'light'>('dark');
 
 	let folder = $state<LoadedFolder | null>(null);
 	let savedFolder = $state<SavedFolderEntry | null>(null);
@@ -66,6 +74,7 @@
 	let activeMode = $state<ResolvedSearchMode>('lexical');
 	let isPendingSemantic = $state(false);
 	let isEmbeddingQuery = $state(false);
+	let activeHitIndex = $state(-1);
 
 	let semanticState = $state<SemanticState>('idle');
 	let semanticDevice = $state<EmbedDevice | null>(null);
@@ -78,6 +87,7 @@
 
 	let searchInputEl = $state<HTMLInputElement | null>(null);
 	let fileInputEl = $state<HTMLInputElement | null>(null);
+	let resultsListEl = $state<HTMLOListElement | null>(null);
 
 	let bm25Index: Bm25Index | null = null;
 	let embedClient: EmbedClient | null = null;
@@ -115,6 +125,17 @@
 	});
 
 	const subjects = $derived(loadedIndex ? extractSubjects(loadedIndex.payload.files) : []);
+
+	const scopedPageCount = $derived.by(() => {
+		if (!loadedIndex) return 0;
+		if (!selectedSubject) return loadedIndex.header.stats.page_count;
+		let count = 0;
+		for (const [fileIdx] of loadedIndex.payload.pages) {
+			const file = loadedIndex.payload.files[fileIdx];
+			if (file && getSubject(file.path) === selectedSubject) count++;
+		}
+		return count;
+	});
 
 	const scannedFiles = $derived(
 		loadedIndex
@@ -159,16 +180,14 @@
 			return 'Hybrid combines instant lexical word matching with the local ONNX semantic model.';
 		}
 		if (selectedMode === 'lexical') {
-			return 'Lexical runs instant accent-folded BM25 word and "exact phrase" search (no ONNX).';
+			return 'Lexical runs instant accent-folded BM25 word and "exact phrase" search.';
 		}
-		return 'Regex matches regular expressions directly against raw extracted page text.';
+		return 'Regex matches JavaScript regular expressions directly against raw page text.';
 	});
 
 	const indexCommand = $derived(
 		folder?.name ? `uvx --from ./indexer pointer index "${folder.name}"` : INDEX_COMMAND
 	);
-
-	const webkitDirAttrs = { webkitdirectory: '' } as Record<string, string>;
 
 	const displayHits = $derived(
 		hits.map((hit) => ({
@@ -198,12 +217,6 @@
 		return parts.join(', ');
 	});
 
-	function formatPageArea(area: PageArea): string {
-		if (area === 'top') return 'Top';
-		if (area === 'middle') return 'Middle';
-		return 'Bottom';
-	}
-
 	function getMatchKind(hit: SearchHit): MatchKind {
 		if (hit.sources.includes('regex')) return 'regex';
 		const hasLexical = hit.sources.includes('lexical');
@@ -223,6 +236,22 @@
 		if (kind === 'hybrid') return `LEXICAL + SEMANTIC${pct}`;
 		if (kind === 'semantic') return `SEMANTIC · ONNX${pct}`;
 		return 'LEXICAL';
+	}
+
+	function applyTheme(next: 'dark' | 'light'): void {
+		theme = next;
+		if (typeof document !== 'undefined') {
+			document.documentElement.dataset.theme = next;
+		}
+		try {
+			localStorage.setItem(THEME_STORAGE_KEY, next);
+		} catch {
+			// Storage may be restricted in private browsing contexts.
+		}
+	}
+
+	function toggleTheme(): void {
+		applyTheme(theme === 'dark' ? 'light' : 'dark');
 	}
 
 	function clearSemanticDebounce(): void {
@@ -250,9 +279,19 @@
 		semanticError = null;
 		isPendingSemantic = false;
 		isEmbeddingQuery = false;
+		activeHitIndex = -1;
 	}
 
 	onMount(() => {
+		try {
+			const stored = localStorage.getItem(THEME_STORAGE_KEY);
+			if (stored === 'light' || stored === 'dark') {
+				applyTheme(stored);
+			}
+		} catch {
+			// Ignore storage errors.
+		}
+
 		if (!supportsDirectoryPicker) return;
 		void (async () => {
 			const saved = await loadLastFolderHandle();
@@ -434,6 +473,7 @@
 			totalMatches = 0;
 			searchError = null;
 			searchMs = null;
+			activeHitIndex = -1;
 			isEmbeddingQuery = false;
 			activeMode = selectedMode === 'auto' ? 'lexical' : selectedMode;
 			return;
@@ -460,6 +500,7 @@
 			totalMatches = res.totalMatches;
 			searchError = res.error;
 			searchMs = performance.now() - t0;
+			if (activeHitIndex >= hits.length) activeHitIndex = hits.length - 1;
 			return;
 		}
 
@@ -476,6 +517,7 @@
 		totalMatches = lexicalRes.totalMatches;
 		searchError = lexicalRes.error;
 		searchMs = lexicalMs;
+		if (activeHitIndex >= hits.length) activeHitIndex = hits.length - 1;
 
 		if (targetMode !== 'hybrid' || !embedClient || semanticState !== 'ready') {
 			isEmbeddingQuery = false;
@@ -505,6 +547,7 @@
 				totalMatches = merged.totalMatches;
 				searchError = merged.error;
 				searchMs = lexicalMs + (performance.now() - semanticStart);
+				if (activeHitIndex >= hits.length) activeHitIndex = hits.length - 1;
 			} catch (err) {
 				if (seq !== searchSeq) return;
 				if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -532,18 +575,28 @@
 		await executeSemanticMerge();
 	}
 
-	function handleQueryInput(event: Event): void {
-		query = (event.currentTarget as HTMLInputElement).value;
+	function handleQueryInput(nextValue: string): void {
+		query = nextValue;
+		activeHitIndex = -1;
 		void runSearch({ debounceSemantic: true });
+	}
+
+	function clearQuery(): void {
+		query = '';
+		activeHitIndex = -1;
+		void runSearch();
+		searchInputEl?.focus();
 	}
 
 	function setMode(mode: SearchMode): void {
 		selectedMode = mode;
+		activeHitIndex = -1;
 		void runSearch();
 	}
 
 	function setSubject(subject: string | null): void {
 		selectedSubject = subject;
+		activeHitIndex = -1;
 		void runSearch();
 	}
 
@@ -583,465 +636,399 @@
 		}
 	}
 
-	function handleWindowKeydown(event: KeyboardEvent): void {
-		if (event.key !== '/') return;
-		const target = event.target as HTMLElement | null;
-		const tag = target?.tagName.toLowerCase();
-		if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+	async function scrollActiveHitIntoView(): Promise<void> {
+		await tick();
+		if (activeHitIndex < 0 || !resultsListEl) return;
+		const item = resultsListEl.children.item(activeHitIndex);
+		if (item instanceof HTMLElement) {
+			item.scrollIntoView({ block: 'nearest' });
+		}
+	}
+
+	function handleSearchSubmit(): void {
+		if (activeHitIndex >= 0 && activeHitIndex < hits.length) {
+			openPdfHit(hits[activeHitIndex]);
 			return;
 		}
-		if (appState === 'loaded' && searchInputEl) {
+		void runSearch();
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent): void {
+		if (appState !== 'loaded') return;
+		if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+		const target = event.target as HTMLElement | null;
+		const tag = target?.tagName.toLowerCase();
+		const isSearchInput = target === searchInputEl;
+		const isFormControl =
+			tag === 'input' ||
+			tag === 'textarea' ||
+			tag === 'select' ||
+			Boolean(target?.isContentEditable);
+
+		if (event.key === '/' && !isFormControl) {
+			if (searchInputEl) {
+				event.preventDefault();
+				searchInputEl.focus();
+				searchInputEl.select();
+			}
+			return;
+		}
+
+		if (event.key === 'Escape' && isSearchInput) {
 			event.preventDefault();
-			searchInputEl.focus();
+			if (query.length > 0) {
+				query = '';
+				activeHitIndex = -1;
+				void runSearch();
+			} else {
+				activeHitIndex = -1;
+				searchInputEl?.blur();
+			}
+			return;
+		}
+
+		if (
+			(event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+			(!isFormControl || isSearchInput)
+		) {
+			if (hits.length === 0) return;
+			event.preventDefault();
+			if (event.key === 'ArrowDown') {
+				activeHitIndex = activeHitIndex < hits.length - 1 ? activeHitIndex + 1 : hits.length - 1;
+			} else {
+				activeHitIndex = activeHitIndex > 0 ? activeHitIndex - 1 : -1;
+			}
+			void scrollActiveHitIntoView();
+			return;
+		}
+
+		if (
+			event.key === 'Enter' &&
+			!isFormControl &&
+			activeHitIndex >= 0 &&
+			activeHitIndex < hits.length
+		) {
+			event.preventDefault();
+			openPdfHit(hits[activeHitIndex]);
+			return;
+		}
+
+		if (
+			(event.key === 'c' || event.key === 'C') &&
+			!isFormControl &&
+			activeHitIndex >= 0 &&
+			activeHitIndex < hits.length
+		) {
+			event.preventDefault();
+			void copyReference(hits[activeHitIndex]);
 		}
 	}
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
-<main data-state={appState} data-model-mismatch={modelMismatch ? 'true' : undefined}>
-	<header>
-		<h1>Pointer</h1>
-		<p>Local-first PDF search for university subject folders.</p>
+<div class="app-shell">
+	<HeaderBar
+		{folder}
+		{savedFolder}
+		{supportsDirectoryPicker}
+		{isReopeningFolder}
+		{folderError}
+		{theme}
+		bind:fileInputEl
+		onOpenPicker={() => void handleDirectoryPicker()}
+		onReopenSaved={() => void reopenSavedFolder(true)}
+		onForgetSaved={() => void forgetSavedFolder()}
+		onFileInputChange={(e: Event) => void handleFileInputChange(e)}
+		onToggleTheme={toggleTheme}
+	/>
 
-		<div>
-			{#if supportsDirectoryPicker}
-				{#if !folder && savedFolder}
-					<button
-						type="button"
-						disabled={isReopeningFolder}
-						onclick={() => void reopenSavedFolder(true)}
-					>
-						{isReopeningFolder ? 'Reopening…' : `Reopen "${savedFolder.name || 'last folder'}"`}
-					</button>
-					<button
-						type="button"
-						disabled={isReopeningFolder}
-						onclick={() => void forgetSavedFolder()}
-					>
-						Forget
-					</button>
-				{/if}
-				<button type="button" onclick={() => void handleDirectoryPicker()}>
-					{folder ? 'Change folder' : 'Open folder'}
-				</button>
-			{/if}
-			<label for="folder-input">
-				{supportsDirectoryPicker ? 'Or choose folder (fallback)' : 'Choose folder'}
-			</label>
-			<input
-				id="folder-input"
-				bind:this={fileInputEl}
-				type="file"
-				multiple
-				onchange={(e) => void handleFileInputChange(e)}
-				{...webkitDirAttrs}
+	<main
+		class="app-main"
+		data-state={appState}
+		data-has-subjects={subjects.length > 0 ? 'true' : 'false'}
+		data-model-mismatch={modelMismatch ? 'true' : undefined}
+	>
+		{#if appState === 'empty'}
+			<EmptyState
+				state="empty"
+				{folder}
+				{savedFolder}
+				{supportsDirectoryPicker}
+				{isReopeningFolder}
+				indexCommand={INDEX_COMMAND}
+				{commandCopied}
+				onOpenPicker={() => void handleDirectoryPicker()}
+				onReopenSaved={() => void reopenSavedFolder(true)}
+				onCopyCommand={() => void copyCommand()}
 			/>
-		</div>
-
-		{#if folderError}
-			<p role="alert">{folderError}</p>
-		{/if}
-	</header>
-
-	{#if appState === 'empty'}
-		<section aria-label="Getting started">
-			<h2>No folder loaded</h2>
-			<p>Select a folder containing PDFs and a <code>.pointer</code> index.</p>
-			<p>
-				First time indexing? Run:
-				<code>{INDEX_COMMAND}</code>
-				<button type="button" onclick={() => void copyCommand()}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
-			</p>
-		</section>
-	{:else if appState === 'missing-index' && folder}
-		<section aria-label="Missing index">
-			<h2>Missing .pointer index</h2>
-			<p>
-				Folder <strong>{folder.name || '(selected folder)'}</strong> contains
-				<strong>{folder.pdfs.length}</strong> PDF file{folder.pdfs.length === 1 ? '' : 's'}, but no
-				<code>.pointer</code> file was found at its root.
-			</p>
-			<p>
-				Index it offline with:
-				<code>{indexCommand}</code>
-				<button type="button" onclick={() => void copyCommand()}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
-			</p>
-		</section>
-	{:else if appState === 'schema-mismatch' && parsedPointer?.status === 'schema_mismatch'}
-		<section role="alert" aria-label="Schema mismatch">
-			<h2>Incompatible index version</h2>
-			<p>{parsedPointer.reason}</p>
-			<p>
-				Rebuild the index with:
-				<code>{indexCommand}</code>
-				<button type="button" onclick={() => void copyCommand()}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
-			</p>
-		</section>
-	{:else if appState === 'invalid-index' && parsedPointer?.status === 'invalid'}
-		<section role="alert" aria-label="Invalid index">
-			<h2>Could not read .pointer index</h2>
-			<p>{parsedPointer.reason}</p>
-			<p>
-				Rebuild the index with:
-				<code>{indexCommand}</code>
-				<button type="button" onclick={() => void copyCommand()}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
-			</p>
-		</section>
-	{:else if appState === 'loaded' && loadedIndex && folder}
-		<section aria-label="Index health and status" data-semantic-state={semanticState}>
-			<h2>Status &amp; Health</h2>
-			<dl>
-				<dt>Folder</dt>
-				<dd>{folder.name || '(selected folder)'}</dd>
-				<dt>Indexed PDFs</dt>
-				<dd>{loadedIndex.header.stats.file_count}</dd>
-				<dt>Pages</dt>
-				<dd>{loadedIndex.header.stats.page_count}</dd>
-				<dt>Chunks</dt>
-				<dd>{loadedIndex.header.stats.chunk_count}</dd>
-				<dt>Model</dt>
-				<dd>
-					{loadedIndex.header.model.id}
-					{#if semanticState === 'warming-up'}
-						<span> — warming up</span>
-						{#if semanticProgress !== null}
-							<progress max="100" value={semanticProgress}>{semanticProgress}%</progress>
-						{/if}
-						<small>{semanticStatusText}</small>
-					{:else if semanticState === 'ready'}
-						<span> — ready ({semanticDevice})</span>
-					{:else if semanticState === 'unsupported'}
-						<span> — unsupported (regex &amp; lexical active)</span>
-					{:else if semanticState === 'error'}
-						<span> — unavailable ({semanticError})</span>
-					{/if}
-				</dd>
-			</dl>
-
-			{#if modelMismatch}
-				<p role="status">
-					Model <code>{loadedIndex.header.model.id}</code> is not supported by this reader. Semantic
-					mode is disabled; regex and lexical search remain active. Re-index with:
-					<code>{indexCommand}</code>
-					<button type="button" onclick={() => void copyCommand()}>
-						{commandCopied ? 'Copied' : 'Copy command'}
-					</button>
-				</p>
+		{:else if appState === 'missing-index'}
+			<EmptyState
+				state="missing-index"
+				{folder}
+				{savedFolder}
+				{supportsDirectoryPicker}
+				{isReopeningFolder}
+				{indexCommand}
+				{commandCopied}
+				onOpenPicker={() => void handleDirectoryPicker()}
+				onReopenSaved={() => void reopenSavedFolder(true)}
+				onCopyCommand={() => void copyCommand()}
+			/>
+		{:else if appState === 'schema-mismatch' && parsedPointer?.status === 'schema_mismatch'}
+			<EmptyState
+				state="schema-mismatch"
+				{folder}
+				{savedFolder}
+				{supportsDirectoryPicker}
+				{isReopeningFolder}
+				reason={parsedPointer.reason}
+				{indexCommand}
+				{commandCopied}
+				onOpenPicker={() => void handleDirectoryPicker()}
+				onReopenSaved={() => void reopenSavedFolder(true)}
+				onCopyCommand={() => void copyCommand()}
+			/>
+		{:else if appState === 'invalid-index' && parsedPointer?.status === 'invalid'}
+			<EmptyState
+				state="invalid-index"
+				{folder}
+				{savedFolder}
+				{supportsDirectoryPicker}
+				{isReopeningFolder}
+				reason={parsedPointer.reason}
+				{indexCommand}
+				{commandCopied}
+				onOpenPicker={() => void handleDirectoryPicker()}
+				onReopenSaved={() => void reopenSavedFolder(true)}
+				onCopyCommand={() => void copyCommand()}
+			/>
+		{:else if appState === 'loaded' && loadedIndex && folder}
+			{#if subjects.length > 0}
+				<SubjectFilter {subjects} {selectedSubject} onSelectSubject={setSubject} />
 			{/if}
 
-			{#if drift && driftCount > 0}
-				<details>
-					<summary>
-						Drift warning: {drift.added.length} added, {drift.modified.length} modified,
-						{drift.deleted.length} deleted
-					</summary>
-					<p>
-						Re-index to update:
-						<code>{indexCommand}</code>
-						<button type="button" onclick={() => void copyCommand()}>
-							{commandCopied ? 'Copied' : 'Copy command'}
-						</button>
-					</p>
-					{#if drift.added.length > 0}
-						<h3>Added ({drift.added.length})</h3>
-						<ul>
-							{#each drift.added as path (path)}
-								<li>{path}</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if drift.modified.length > 0}
-						<h3>Modified ({drift.modified.length})</h3>
-						<ul>
-							{#each drift.modified as path (path)}
-								<li>{path}</li>
-							{/each}
-						</ul>
-					{/if}
-					{#if drift.deleted.length > 0}
-						<h3>Deleted ({drift.deleted.length})</h3>
-						<ul>
-							{#each drift.deleted as path (path)}
-								<li>{path}</li>
-							{/each}
-						</ul>
-					{/if}
-				</details>
-			{/if}
+			<SearchBar
+				{query}
+				placeholder={SEARCH_PLACEHOLDER}
+				{selectedMode}
+				{activeMode}
+				{modeBadgeText}
+				{modeDescription}
+				modelSupported={loadedIndex.modelSupported}
+				{isPendingSemantic}
+				{isEmbeddingQuery}
+				bind:inputEl={searchInputEl}
+				onInput={handleQueryInput}
+				onSubmit={handleSearchSubmit}
+				onSelectMode={setMode}
+				onClear={clearQuery}
+			/>
 
-			{#if scannedFiles.length > 0}
-				<details>
-					<summary>
-						Scanned PDFs warning: {scannedFiles.length} file{scannedFiles.length === 1 ? '' : 's'} with
-						image-only pages
-					</summary>
-					<ul>
-						{#each scannedFiles as file (file.path)}
-							<li>
-								{file.path} ({file.status}: {file.scanned_pages.length}/{file.page_count} empty pages
-								{#if file.scanned_pages.length > 0}
-									— p.{file.scanned_pages.slice(0, 12).join(', p.')}{file.scanned_pages.length > 12
-										? ', ...'
-										: ''}
-								{/if})
-							</li>
-						{/each}
-					</ul>
-				</details>
-			{/if}
-
-			{#if errorFiles.length > 0}
-				<details>
-					<summary>
-						Extraction errors: {errorFiles.length} file{errorFiles.length === 1 ? '' : 's'}
-					</summary>
-					<ul>
-						{#each errorFiles as file (file.path)}
-							<li>{file.path}</li>
-						{/each}
-					</ul>
-				</details>
-			{/if}
-		</section>
-
-		<search aria-label="Search documents">
-			<form
-				onsubmit={(e) => {
-					e.preventDefault();
-					void runSearch();
-				}}
-			>
-				<label for="search-input">Search</label>
-				<input
-					id="search-input"
-					bind:this={searchInputEl}
-					type="search"
-					placeholder={SEARCH_PLACEHOLDER}
-					value={query}
-					oninput={handleQueryInput}
-				/>
-				<output aria-live="polite" data-mode={activeMode}>
-					{modeBadgeText}
-					{#if isPendingSemantic}
-						<span> (waiting for ONNX…)</span>
-					{:else if isEmbeddingQuery}
-						<span> (running ONNX…)</span>
+			<section class="bento-card results-card area-results" aria-label="Search results">
+				<header class="results-head">
+					<h2>Results</h2>
+					{#if query.trim() !== ''}
+						<output class="results-stats mono tabular" aria-live="polite">
+							<strong>{totalMatches}</strong> match{totalMatches === 1 ? '' : 'es'}
+							{#if hits.length < totalMatches}
+								(top {hits.length})
+							{/if}
+							{#if searchMs !== null}
+								· {searchMs.toFixed(1)} ms
+							{/if}
+							· {activeMode}
+							{#if hitBreakdown}
+								({hitBreakdown})
+							{/if}
+							{#if isPendingSemantic}
+								· waiting for ONNX…
+							{:else if isEmbeddingQuery}
+								· running ONNX…
+							{/if}
+						</output>
+					{:else}
+						<span class="results-stats mono tabular">
+							{#if selectedSubject}
+								<strong>{selectedSubject}</strong> · {scopedPageCount} indexed page{scopedPageCount ===
+								1
+									? ''
+									: 's'}
+							{:else}
+								{loadedIndex.header.stats.page_count} pages indexed
+							{/if}
+						</span>
 					{/if}
-				</output>
+				</header>
 
-				<fieldset>
-					<legend>Search mode</legend>
-					<button
-						type="button"
-						aria-pressed={selectedMode === 'auto'}
-						title="Automatically choose Regex, Lexical, or Hybrid (Lexical + ONNX)"
-						onclick={() => setMode('auto')}
-					>
-						Auto
-					</button>
-					<button
-						type="button"
-						aria-pressed={selectedMode === 'hybrid'}
-						disabled={!loadedIndex.modelSupported}
-						title={loadedIndex.modelSupported
-							? 'Combine instant lexical search with local ONNX semantic embeddings'
-							: 'Disabled because the index model is unsupported'}
-						onclick={() => setMode('hybrid')}
-					>
-						Hybrid (Lexical + ONNX)
-					</button>
-					<button
-						type="button"
-						aria-pressed={selectedMode === 'lexical'}
-						title="Instant accent-folded BM25 word and quoted phrase search"
-						onclick={() => setMode('lexical')}
-					>
-						Lexical (Words)
-					</button>
-					<button
-						type="button"
-						aria-pressed={selectedMode === 'regex'}
-						title="Match JavaScript regular expressions against raw page text"
-						onclick={() => setMode('regex')}
-					>
-						Regex (/pattern/)
-					</button>
-					<p><small>{modeDescription}</small></p>
-				</fieldset>
-			</form>
-		</search>
-
-		{#if subjects.length > 0}
-			<fieldset aria-label="Subject filter">
-				<legend>Subjects</legend>
-				<button
-					type="button"
-					aria-pressed={selectedSubject === null}
-					onclick={() => setSubject(null)}
-				>
-					All
-				</button>
-				{#each subjects as subject (subject)}
-					<button
-						type="button"
-						aria-pressed={selectedSubject === subject}
-						onclick={() => setSubject(subject)}
-					>
-						{subject}
-					</button>
-				{/each}
-			</fieldset>
-		{/if}
-
-		<section aria-label="Search results">
-			<h2>Results</h2>
-			{#if searchError}
-				<p role="alert">{searchError}</p>
-			{/if}
-
-			{#if query.trim() === ''}
-				<p>
-					Type a query to search across {loadedIndex.header.stats.page_count} indexed pages.
-					{#if semanticAvailable && semanticState === 'warming-up'}
-						Regex and lexical search are ready while the semantic model loads.
-					{/if}
-				</p>
-			{:else}
-				<output aria-live="polite">
-					{totalMatches} match{totalMatches === 1 ? '' : 'es'}
-					{#if hits.length < totalMatches}
-						(showing top {hits.length})
-					{/if}
-					{#if searchMs !== null}
-						in {searchMs.toFixed(1)} ms
-					{/if}
-					— mode: {activeMode}
-					{#if hitBreakdown}
-						({hitBreakdown})
-					{/if}
-					{#if isPendingSemantic}
-						— waiting for ONNX…
-					{:else if isEmbeddingQuery}
-						— running ONNX…
-					{/if}
-				</output>
-
-				{#if hits.length === 0 && !searchError}
-					<p>No matches found.</p>
-				{:else}
-					<ol>
-						{#each displayHits as { hit, matchKind, matchLabel } (`${hit.fileIdx}:${hit.pageNum}`)}
-							<li>
-								<article data-match-kind={matchKind}>
-									<header>
-										<span data-match-badge={matchKind}>{matchLabel}</span>
-										<strong>{hit.fileName}</strong>
-										<span>[{hit.subject}]</span>
-										<span>
-											p.{hit.pageNum}{#if hit.pageArea}
-												· {formatPageArea(hit.pageArea)}{/if}
-										</span>
-									</header>
-									<p>
-										{#each splitHighlights(hit.snippet, hit.highlights) as seg, idx (idx)}
-											{#if seg.mark}<mark>{seg.text}</mark>{:else}{seg.text}{/if}
-										{/each}
-									</p>
-									<footer>
-										<button
-											type="button"
-											disabled={!Object.hasOwn(pdfMap, hit.path)}
-											title={Object.hasOwn(pdfMap, hit.path)
-												? `Open ${hit.path} at page ${hit.pageNum}`
-												: 'PDF missing from folder'}
-											onclick={() => openPdfHit(hit)}
-										>
-											Open PDF
-										</button>
-										<button type="button" onclick={() => void copyReference(hit)}>
-											{copiedKey === `${hit.fileIdx}:${hit.pageNum}`
-												? 'Copied'
-												: `Copy "${hit.fileName} p.${hit.pageNum}"`}
-										</button>
-									</footer>
-								</article>
-							</li>
-						{/each}
-					</ol>
+				{#if searchError}
+					<p class="alert-banner results-alert" role="alert">{searchError}</p>
 				{/if}
-			{/if}
-		</section>
+
+				<div class="results-scroll">
+					{#if query.trim() === ''}
+						<div class="results-idle">
+							<p class="idle-title mono">
+								{#if selectedSubject}
+									Ready to search {selectedSubject}
+									<span class="idle-scope tabular">
+										({scopedPageCount} indexed page{scopedPageCount === 1 ? '' : 's'})
+									</span>
+								{:else}
+									Ready to search {loadedIndex.header.stats.page_count} indexed pages
+								{/if}
+							</p>
+							<p class="idle-hint">
+								Type keywords, <code>"exact phrases"</code>, or <code>/regex/</code> to jump
+								straight to matching pages.
+								{#if semanticAvailable && semanticState === 'warming-up'}
+									Regex and lexical search are ready while the semantic model loads.
+								{/if}
+							</p>
+						</div>
+					{:else if hits.length === 0 && !searchError}
+						<div class="results-idle">
+							<p class="idle-title mono">No matches found.</p>
+							<p class="idle-hint">
+								Try broadening the query, switching mode, or clearing the subject filter.
+							</p>
+						</div>
+					{:else}
+						<ol class="results-list" bind:this={resultsListEl}>
+							{#each displayHits as { hit, matchKind, matchLabel }, index (`${hit.fileIdx}:${hit.pageNum}`)}
+								<li>
+									<ResultRow
+										{hit}
+										{matchKind}
+										{matchLabel}
+										isActive={index === activeHitIndex}
+										canOpen={Object.hasOwn(pdfMap, hit.path)}
+										isCopied={copiedKey === `${hit.fileIdx}:${hit.pageNum}`}
+										onOpen={() => openPdfHit(hit)}
+										onCopy={() => void copyReference(hit)}
+									/>
+								</li>
+							{/each}
+						</ol>
+					{/if}
+				</div>
+			</section>
+		{/if}
+	</main>
+
+	{#if appState === 'loaded' && loadedIndex && folder}
+		<HealthPanel
+			index={loadedIndex}
+			{drift}
+			{driftCount}
+			{scannedFiles}
+			{errorFiles}
+			{modelMismatch}
+			{semanticState}
+			{semanticDevice}
+			{semanticProgress}
+			{semanticStatusText}
+			{semanticError}
+			{indexCommand}
+			{commandCopied}
+			onCopyCommand={() => void copyCommand()}
+		/>
 	{/if}
-</main>
+</div>
 
 <style>
-	button[aria-pressed='true'] {
-		font-weight: 700;
-		background-color: Highlight;
-		color: HighlightText;
-		border-color: Highlight;
+	.results-card {
+		display: flex;
+		flex-direction: column;
+		padding: 0;
+		overflow: hidden;
+		min-block-size: 16rem;
 	}
 
-	article[data-match-kind] {
-		border-left: 4px solid transparent;
-		padding-left: 0.75rem;
-		margin-bottom: 0.75rem;
+	.results-head {
+		display: flex;
+		flex-shrink: 0;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding-block: 0.7rem;
+		padding-inline: var(--space-4);
+		border-block-end: 1px solid var(--border);
+		min-block-size: 2.625rem;
 	}
 
-	article[data-match-kind='lexical'] {
-		border-left-color: #137333;
+	.results-head h2 {
+		font-size: 0.75rem;
+		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--fg-muted);
 	}
 
-	article[data-match-kind='semantic'] {
-		border-left-color: #7627bb;
+	.results-stats {
+		font-size: 0.75rem;
+		color: var(--fg-muted);
+		min-block-size: 1.125rem;
 	}
 
-	article[data-match-kind='hybrid'] {
-		border-left-color: #1967d2;
+	.results-stats strong {
+		color: var(--fg);
 	}
 
-	article[data-match-kind='regex'] {
-		border-left-color: #b06000;
+	.results-alert {
+		flex-shrink: 0;
+		margin: var(--space-3) var(--space-4) 0;
 	}
 
-	span[data-match-badge] {
-		display: inline-block;
-		font-size: 0.75em;
-		font-weight: 700;
-		letter-spacing: 0.03em;
-		padding: 0.1em 0.45em;
-		border-radius: 3px;
-		border: 1px solid currentColor;
-		margin-right: 0.4rem;
-		vertical-align: middle;
+	.results-scroll {
+		flex: 1 1 0;
+		overflow-y: auto;
+		min-block-size: 0;
+		container-type: inline-size;
+		container-name: results;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 	}
 
-	span[data-match-badge='lexical'] {
-		color: #137333;
-		background-color: #e6f4ea;
+	.results-list li:last-child :global(.result-row) {
+		border-block-end: 0;
 	}
 
-	span[data-match-badge='semantic'] {
-		color: #7627bb;
-		background-color: #f3e8fd;
+	.results-idle {
+		display: grid;
+		place-content: center;
+		text-align: center;
+		gap: var(--space-2);
+		padding: var(--space-6) var(--space-4);
+		min-block-size: 100%;
 	}
 
-	span[data-match-badge='hybrid'] {
-		color: #1967d2;
-		background-color: #e8f0fe;
+	.idle-title {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		color: var(--fg);
 	}
 
-	span[data-match-badge='regex'] {
-		color: #b06000;
-		background-color: #fef7e0;
+	.idle-scope {
+		font-weight: 400;
+		color: var(--fg-muted);
+	}
+
+	.idle-hint {
+		font-size: 0.875rem;
+		color: var(--fg-muted);
+		max-inline-size: 52ch;
+		margin-inline: auto;
+	}
+
+	.idle-hint code {
+		background-color: var(--surface-control);
+		color: var(--fg);
+		padding-block: 0.08em;
+		padding-inline: 0.35em;
+		border-radius: var(--radius-xs);
+		font-size: 0.85em;
 	}
 </style>

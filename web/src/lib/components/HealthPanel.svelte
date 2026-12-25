@@ -1,0 +1,479 @@
+<script lang="ts">
+	import type { DriftReport, EmbedDevice, ParsedPointerOk, PointerFileEntry } from '#lib';
+
+	type SemanticState = 'idle' | 'unsupported' | 'warming-up' | 'ready' | 'error';
+
+	interface Props {
+		index: ParsedPointerOk;
+		drift: DriftReport | null;
+		driftCount: number;
+		scannedFiles: PointerFileEntry[];
+		errorFiles: PointerFileEntry[];
+		modelMismatch: boolean;
+		semanticState: SemanticState;
+		semanticDevice: EmbedDevice | null;
+		semanticProgress: number | null;
+		semanticStatusText: string;
+		semanticError: string | null;
+		indexCommand: string;
+		commandCopied: boolean;
+		onCopyCommand: () => void;
+	}
+
+	let {
+		index,
+		drift,
+		driftCount,
+		scannedFiles,
+		errorFiles,
+		modelMismatch,
+		semanticState,
+		semanticDevice,
+		semanticProgress,
+		semanticStatusText,
+		semanticError,
+		indexCommand,
+		commandCopied,
+		onCopyCommand
+	}: Props = $props();
+
+	const modelStateLabel = $derived.by(() => {
+		if (semanticState === 'warming-up') {
+			return semanticProgress !== null ? `warming ${semanticProgress}%` : 'warming up';
+		}
+		if (semanticState === 'ready') return `ready (${semanticDevice})`;
+		if (semanticState === 'unsupported') return 'unsupported';
+		if (semanticState === 'error') return 'unavailable';
+		return 'idle';
+	});
+
+	const modelTitle = $derived.by(() => {
+		if (semanticState === 'error' && semanticError) {
+			return `${index.header.model.id} — unavailable (${semanticError})`;
+		}
+		return semanticStatusText
+			? `${index.header.model.id} — ${semanticStatusText}`
+			: index.header.model.id;
+	});
+
+	const driftSummaryTitle = $derived(
+		drift
+			? `Drift warning: ${drift.added.length} added, ${drift.modified.length} modified, ${drift.deleted.length} deleted`
+			: ''
+	);
+
+	const scannedSummaryTitle = $derived(
+		`Scanned PDFs warning: ${scannedFiles.length} file${scannedFiles.length === 1 ? '' : 's'} with image-only pages`
+	);
+
+	const errorSummaryTitle = $derived(
+		`Extraction errors: ${errorFiles.length} file${errorFiles.length === 1 ? '' : 's'}`
+	);
+</script>
+
+<footer
+	class="status-footer"
+	aria-label="Index health and status"
+	data-semantic-state={semanticState}
+>
+	{#if modelMismatch}
+		<div class="alert-banner footer-mismatch" data-tone="warn" role="status">
+			<p>
+				Model <code>{index.header.model.id}</code> is not supported by this reader. Semantic mode is disabled;
+				regex and lexical search remain active.
+			</p>
+			<div class="cmd-strip footer-cmd">
+				<code>{indexCommand}</code>
+				<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
+					{commandCopied ? 'Copied' : 'Copy command'}
+				</button>
+			</div>
+		</div>
+	{/if}
+
+	<div class="footer-bar">
+		<div class="footer-telemetry">
+			<dl class="footer-stats mono tabular">
+				<div class="stat-inline">
+					<dd>{index.header.stats.file_count}</dd>
+					<dt>PDFs</dt>
+				</div>
+				<span class="sep" aria-hidden="true">·</span>
+				<div class="stat-inline">
+					<dd>{index.header.stats.page_count}</dd>
+					<dt>pp</dt>
+				</div>
+				<span class="sep" aria-hidden="true">·</span>
+				<div class="stat-inline">
+					<dd>{index.header.stats.chunk_count}</dd>
+					<dt>chunks</dt>
+				</div>
+			</dl>
+
+			<span class="divider" aria-hidden="true"></span>
+
+			<div class="model-chip mono" title={modelTitle}>
+				<span class="status-dot" data-state={semanticState} aria-hidden="true"></span>
+				<span class="model-name">{index.header.model.id}</span>
+				<span class="model-state">{modelStateLabel}</span>
+				{#if semanticState === 'warming-up' && semanticProgress !== null}
+					<progress class="mini-progress" max="100" value={semanticProgress}>
+						{semanticProgress}%
+					</progress>
+				{/if}
+			</div>
+
+			{#if drift && driftCount > 0}
+				<details class="footer-drawer" data-tone="warn">
+					<summary class="mono tabular" title={driftSummaryTitle}>
+						<span aria-hidden="true">⚠</span>
+						{driftCount} drift
+					</summary>
+					<div class="drawer-popover">
+						<p class="popover-title mono">{driftSummaryTitle}</p>
+						<div class="cmd-strip">
+							<code>{indexCommand}</code>
+							<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
+								{commandCopied ? 'Copied' : 'Copy'}
+							</button>
+						</div>
+						{#if drift.added.length > 0}
+							<h3>Added ({drift.added.length})</h3>
+							<ul class="file-list mono">
+								{#each drift.added as path (path)}
+									<li>{path}</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if drift.modified.length > 0}
+							<h3>Modified ({drift.modified.length})</h3>
+							<ul class="file-list mono">
+								{#each drift.modified as path (path)}
+									<li>{path}</li>
+								{/each}
+							</ul>
+						{/if}
+						{#if drift.deleted.length > 0}
+							<h3>Deleted ({drift.deleted.length})</h3>
+							<ul class="file-list mono">
+								{#each drift.deleted as path (path)}
+									<li>{path}</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+				</details>
+			{/if}
+
+			{#if scannedFiles.length > 0}
+				<details class="footer-drawer" data-tone="warn">
+					<summary class="mono tabular" title={scannedSummaryTitle}>
+						<span aria-hidden="true">⚠</span>
+						{scannedFiles.length} scanned
+					</summary>
+					<div class="drawer-popover">
+						<p class="popover-title mono">{scannedSummaryTitle}</p>
+						<ul class="file-list mono">
+							{#each scannedFiles as file (file.path)}
+								<li>
+									{file.path} ({file.scanned_pages.length}/{file.page_count} empty
+									{#if file.scanned_pages.length > 0}
+										— p.{file.scanned_pages.slice(0, 12).join(', p.')}{file.scanned_pages.length >
+										12
+											? ', …'
+											: ''}
+									{/if})
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</details>
+			{/if}
+
+			{#if errorFiles.length > 0}
+				<details class="footer-drawer" data-tone="error">
+					<summary class="mono tabular" title={errorSummaryTitle}>
+						<span aria-hidden="true">⚠</span>
+						{errorFiles.length} error{errorFiles.length === 1 ? '' : 's'}
+					</summary>
+					<div class="drawer-popover">
+						<p class="popover-title mono">{errorSummaryTitle}</p>
+						<ul class="file-list mono">
+							{#each errorFiles as file (file.path)}
+								<li>{file.path}</li>
+							{/each}
+						</ul>
+					</div>
+				</details>
+			{/if}
+		</div>
+
+		<ul class="footer-shortcuts mono" aria-label="Keyboard shortcuts">
+			<li><kbd class="keycap">/</kbd><span>Search</span></li>
+			<li><kbd class="keycap">↑</kbd><kbd class="keycap">↓</kbd><span>Select</span></li>
+			<li><kbd class="keycap">↵</kbd><span>Open</span></li>
+			<li><kbd class="keycap">C</kbd><span>Copy</span></li>
+		</ul>
+	</div>
+</footer>
+
+<style>
+	.status-footer {
+		display: grid;
+		gap: var(--space-2);
+		position: relative;
+		z-index: var(--z-sticky);
+	}
+
+	.footer-mismatch {
+		font-size: 0.8125rem;
+	}
+
+	.footer-cmd {
+		flex-shrink: 0;
+	}
+
+	.footer-bar {
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		padding-block: 0.375rem;
+		padding-inline: var(--space-3);
+		border-radius: var(--radius-md);
+		background-color: var(--surface);
+		min-block-size: 2.25rem;
+	}
+
+	.footer-telemetry {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem 0.65rem;
+		min-inline-size: 0;
+	}
+
+	.footer-stats {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		font-size: 0.75rem;
+		color: var(--fg-muted);
+		white-space: nowrap;
+	}
+
+	.stat-inline {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.2rem;
+	}
+
+	.stat-inline dd {
+		font-weight: 700;
+		color: var(--fg);
+	}
+
+	.sep {
+		color: var(--border-strong);
+	}
+
+	.divider {
+		inline-size: 1px;
+		block-size: 0.9rem;
+		background-color: var(--border-strong);
+		display: none;
+	}
+
+	.model-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		font-size: 0.75rem;
+		white-space: nowrap;
+		min-inline-size: 0;
+	}
+
+	.model-name {
+		color: var(--fg);
+		font-weight: 600;
+	}
+
+	.model-state {
+		color: var(--fg-muted);
+	}
+
+	.status-dot {
+		inline-size: 0.5rem;
+		block-size: 0.5rem;
+		border-radius: var(--radius-pill);
+		background-color: var(--fg-muted);
+		flex-shrink: 0;
+	}
+
+	.status-dot[data-state='ready'] {
+		background-color: var(--status-ok);
+	}
+
+	.status-dot[data-state='warming-up'] {
+		background-color: var(--status-warn);
+		animation: pulse 1.2s ease-in-out infinite;
+	}
+
+	.status-dot[data-state='unsupported'] {
+		background-color: var(--status-warn);
+	}
+
+	.status-dot[data-state='error'] {
+		background-color: var(--status-error);
+	}
+
+	@keyframes pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	.mini-progress {
+		inline-size: 3.5rem;
+		block-size: 0.35rem;
+		appearance: none;
+		border: 0;
+		border-radius: var(--radius-pill);
+		overflow: hidden;
+		background-color: var(--surface-control);
+	}
+
+	.mini-progress::-webkit-progress-bar {
+		background-color: var(--surface-control);
+	}
+
+	.mini-progress::-webkit-progress-value {
+		background-color: var(--accent);
+	}
+
+	.mini-progress::-moz-progress-bar {
+		background-color: var(--accent);
+	}
+
+	/* Compact inline warning pills with upward-opening popover anchored to footer bar */
+	.footer-drawer {
+		position: static;
+	}
+
+	.footer-drawer summary {
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding-block: 0.14rem;
+		padding-inline: 0.5rem;
+		border-radius: var(--radius-pill);
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1.25;
+		white-space: nowrap;
+		color: var(--status-warn);
+		background-color: color-mix(in oklch, var(--status-warn) 15%, transparent);
+		border: 1px solid color-mix(in oklch, var(--status-warn) 35%, transparent);
+		list-style: none;
+		transition: background-color var(--dur-fast) var(--ease-snappy);
+	}
+
+	.footer-drawer summary:hover {
+		background-color: color-mix(in oklch, var(--status-warn) 24%, transparent);
+	}
+
+	.footer-drawer summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.footer-drawer[data-tone='error'] summary {
+		color: var(--status-error);
+		background-color: color-mix(in oklch, var(--status-error) 15%, transparent);
+		border-color: color-mix(in oklch, var(--status-error) 35%, transparent);
+	}
+
+	.footer-drawer[data-tone='error'] summary:hover {
+		background-color: color-mix(in oklch, var(--status-error) 24%, transparent);
+	}
+
+	.drawer-popover {
+		position: absolute;
+		inset-block-end: calc(100% + 0.5rem);
+		inset-inline-start: 0;
+		z-index: var(--z-popover);
+		inline-size: min(28rem, 100%);
+		display: grid;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-md);
+		background-color: var(--surface);
+		border: 1px solid var(--border-strong);
+	}
+
+	.popover-title {
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: var(--fg);
+	}
+
+	.drawer-popover h3 {
+		font-size: 0.72rem;
+		color: var(--fg-muted);
+	}
+
+	.file-list {
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.75rem;
+		color: var(--fg-muted);
+		max-block-size: 11rem;
+		overflow-y: auto;
+	}
+
+	.file-list li {
+		overflow-wrap: anywhere;
+	}
+
+	.footer-shortcuts {
+		display: none;
+		align-items: center;
+		gap: 0.65rem;
+		font-size: 0.72rem;
+		color: var(--fg-muted);
+		white-space: nowrap;
+	}
+
+	.footer-shortcuts li {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	@media (min-width: 44rem) {
+		.footer-bar {
+			flex-wrap: nowrap;
+		}
+
+		.footer-telemetry {
+			flex-wrap: nowrap;
+		}
+
+		.divider {
+			display: inline-block;
+		}
+	}
+
+	@media (min-width: 68rem) {
+		.footer-shortcuts {
+			display: inline-flex;
+			flex-shrink: 0;
+		}
+	}
+</style>

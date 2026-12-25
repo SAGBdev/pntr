@@ -93,11 +93,13 @@ web/src/
 │   └── +page.svelte                # Thin state orchestrator (folder lifecycle, search, keyboard shortcuts)
 └── lib/
     ├── components/
-    │   ├── HeaderBar.svelte        # Title, Reopen/Forget (Chromium), Open/Change folder, webkitdirectory fallback
+    │   ├── HeaderBar.svelte        # Brand mark, FolderControl, and dark/light theme switch
+    │   ├── FolderControl.svelte    # Unified active folder name + Change button, Reopen/Forget (Chromium), hidden webkitdirectory fallback
     │   ├── EmptyState.svelte       # empty, missing-index, schema-mismatch, invalid-index + copyable uvx cmd
-    │   ├── HealthPanel.svelte      # <dl> stats, model warm-up <progress>, collapsible <details> warnings
-    │   ├── SearchBar.svelte        # <search>, #search-input (/), mode indicator + ONNX status, mode & subject toggles
-    │   └── ResultRow.svelte        # Match badge, metadata (file/subject/page/area), XSS-safe snippet, Open/Copy actions
+    │   ├── SubjectFilter.svelte    # Top-left active subject rail (wide) → 1-row horizontal chip strip (split-screen/mobile)
+    │   ├── HealthPanel.svelte      # Slim bottom status footer: <dl> stats, ONNX warm-up, upward warning drawers, keyboard hints
+    │   ├── SearchBar.svelte        # <search>, #search-input (/), mode indicator + ONNX status, segmented mode switcher
+    │   └── ResultRow.svelte        # Match badge, metadata (file/subject/page/area), XSS-safe snippet, Open/Copy actions + @container layout
     ├── folder.ts                   # Directory walk, fast hash, drift detection, Blob URL & FitH fragment builder
     ├── folder-store.ts             # IndexedDB FileSystemDirectoryHandle persistence (Chromium only)
     ├── pointer.ts                  # Zero-copy .pointer v1 binary parser
@@ -154,12 +156,18 @@ Keep these stable attributes and hooks so styling and [page.svelte.e2e.ts](src/r
 
 ---
 
-## Visual Design & Taste (TBD)
+## Visual Design & Taste
 
-> _To be filled in before starting the styling pass:_
->
-> - **Visual reference / mood:**
-> - **Primitive `oklch` palette (light & dark):**
-> - **Typography & scale:**
-> - **Layout density & shell proportions:**
-> - **Signature details (match badges, `<mark>` highlight, active keyboard row):**
+- **Visual reference / mood:** Inspired by `oklch.com` and Evil Martians' devtool guidelines (_Devs in mind_) — tactile, high-density precision instrument built to fit cleanly inside a single small-laptop screen (`1280×720`) **and** survive half-screen tiled study sessions (`700–900px` beside a PDF viewer) with zero outer page scroll on desktop. High-contrast framing, rounded bento surfaces (`1.375rem`), recessed plum-charcoal controls, monospace telemetry & keycaps, restrained toolbars, and zero drop shadows.
+- **Primitive `oklch` palette (light & dark):**
+  - Ground: `light-dark(oklch(0.955 0.007 82), oklch(0 0 0))` (pure black frame in dark mode; warm archival paper in light mode to soften alt-tabbing into bright white PDFs).
+  - Bento surface: `light-dark(oklch(0.994 0.003 82), oklch(0.275 0.013 300))` (`#2c2a30` charcoal-plum tint in dark mode).
+  - Control / recessed surface: `light-dark(oklch(0.93 0.009 82), oklch(0.355 0.02 300))` (`#423d48` step in dark mode).
+  - Warm amber primary accent: `light-dark(oklch(0.52 0.135 66), oklch(0.74 0.115 79))` (derived from `oklch(0.7 0.1 79)`).
+  - Match accents (all sRGB-safe `oklch`, WCAG AA): Lexical emerald (`152°`), Hybrid cobalt (`250°`), Semantic violet (`305°`), Regex amber (`75°`).
+- **Typography & scale:** 100% offline system stacks — monospace (`ui-monospace, 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace`) for instrument chrome, titles, numeric readouts, keycaps, badges, and search input; clean system sans (`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`) for multi-line PDF snippets so academic prose stays effortlessly scannable.
+- **Layout density & control hierarchy:**
+  - **Wide desktop (`>= 64rem` / `1024px`):** Top-down, left-to-right control flow inside a `100dvh` 3-row shell (`HeaderBar` / `Main` / `StatusFooter`). Active **Subjects** filter takes prime top-left real estate (`minmax(13.25rem, 15.25rem)`), directly governing **Search** + independently scrollable **Results** on the right. Passive telemetry (`PDFs · pp · chunks`), ONNX model state, upward-opening warning drawers, and keyboard hints live in a single slim bottom panel footer.
+  - **Split-screen tiled (`44rem–63.99rem` / `704px–1023px`):** Still locked to `100dvh`; the left rail collapses into a 1-row horizontal scrollable Subjects chip strip between Search and Results so Search & Result rows get 100% of the window width (`@container` adjusts row header wrapping below `36rem`).
+  - **Narrow mobile (`< 44rem`):** Natural vertical flow (`Search → Subjects → Results → StatusFooter`), zero horizontal overflow.
+- **Signature details:** Restrained header toolbar (hidden fallback picker on Chromium while preserving `#folder-input`), square outlined shortcut keycaps (`/` `↑` `↓` `↵` `C`), recessed segmented mode switcher (`Auto | Hybrid | Lexical | Regex`), tactile pill theme switch, hairline-separated results inside a single bento pane (no nested cards), warm amber `<mark>` highlights, and an unmistakable `4px` amber bar + inset hairline highlight for the active keyboard cursor.
