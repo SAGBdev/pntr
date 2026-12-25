@@ -27,6 +27,7 @@
 
 	type AppState = 'empty' | 'missing-index' | 'schema-mismatch' | 'invalid-index' | 'loaded';
 	type SemanticState = 'idle' | 'unsupported' | 'warming-up' | 'ready' | 'error';
+	type MatchKind = 'regex' | 'lexical' | 'semantic' | 'hybrid';
 
 	interface WindowWithPicker extends Window {
 		showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandle>;
@@ -35,6 +36,7 @@
 	const INDEX_COMMAND = 'uvx --from ./indexer pointer index <folder>';
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/ (press / to focus)';
 	const DEFAULT_SEARCH_LIMIT = 50;
+	const SEMANTIC_DEBOUNCE_MS = 300;
 
 	let folder = $state<LoadedFolder | null>(null);
 	let folderError = $state<string | null>(null);
@@ -50,6 +52,7 @@
 	let searchError = $state<string | null>(null);
 	let searchMs = $state<number | null>(null);
 	let activeMode = $state<ResolvedSearchMode>('lexical');
+	let isPendingSemantic = $state(false);
 	let isEmbeddingQuery = $state(false);
 
 	let semanticState = $state<SemanticState>('idle');
@@ -68,6 +71,7 @@
 	let embedClient: EmbedClient | null = null;
 	let blobUrls = createBlobUrlManager();
 	let searchSeq = 0;
+	let semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let cmdCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -130,9 +134,22 @@
 
 	const modeBadgeText = $derived.by(() => {
 		if (selectedMode === 'auto') {
-			return `AUTO: ${detectedMode.toUpperCase()}`;
+			return `AUTO → ${detectedMode.toUpperCase()}`;
 		}
 		return selectedMode.toUpperCase();
+	});
+
+	const modeDescription = $derived.by(() => {
+		if (selectedMode === 'auto') {
+			return 'Auto picks Regex, Lexical, or Hybrid (Lexical + ONNX) from your query.';
+		}
+		if (selectedMode === 'hybrid') {
+			return 'Hybrid combines instant lexical word matching with the local ONNX semantic model.';
+		}
+		if (selectedMode === 'lexical') {
+			return 'Lexical runs instant accent-folded BM25 word and "exact phrase" search (no ONNX).';
+		}
+		return 'Regex matches regular expressions directly against raw extracted page text.';
 	});
 
 	const indexCommand = $derived(
@@ -141,7 +158,65 @@
 
 	const webkitDirAttrs = { webkitdirectory: '' } as Record<string, string>;
 
+	const displayHits = $derived(
+		hits.map((hit) => ({
+			hit,
+			matchKind: getMatchKind(hit),
+			matchLabel: getMatchLabel(hit)
+		}))
+	);
+
+	const hitBreakdown = $derived.by(() => {
+		let hybrid = 0;
+		let lexical = 0;
+		let semantic = 0;
+		let regex = 0;
+		for (const hit of hits) {
+			const kind = getMatchKind(hit);
+			if (kind === 'hybrid') hybrid++;
+			else if (kind === 'lexical') lexical++;
+			else if (kind === 'semantic') semantic++;
+			else regex++;
+		}
+		const parts: string[] = [];
+		if (hybrid > 0) parts.push(`${hybrid} lexical + semantic`);
+		if (lexical > 0) parts.push(`${lexical} lexical`);
+		if (semantic > 0) parts.push(`${semantic} semantic`);
+		if (regex > 0) parts.push(`${regex} regex`);
+		return parts.join(', ');
+	});
+
+	function getMatchKind(hit: SearchHit): MatchKind {
+		if (hit.sources.includes('regex')) return 'regex';
+		const hasLexical = hit.sources.includes('lexical');
+		const hasSemantic = hit.sources.includes('semantic');
+		if (hasLexical && hasSemantic) return 'hybrid';
+		if (hasSemantic) return 'semantic';
+		return 'lexical';
+	}
+
+	function getMatchLabel(hit: SearchHit): string {
+		const kind = getMatchKind(hit);
+		const pct =
+			typeof hit.semanticScore === 'number' && Number.isFinite(hit.semanticScore)
+				? ` (${Math.round(hit.semanticScore * 100)}%)`
+				: '';
+		if (kind === 'regex') return 'REGEX';
+		if (kind === 'hybrid') return `LEXICAL + SEMANTIC${pct}`;
+		if (kind === 'semantic') return `SEMANTIC · ONNX${pct}`;
+		return 'LEXICAL';
+	}
+
+	function clearSemanticDebounce(): void {
+		if (semanticDebounceTimer) {
+			clearTimeout(semanticDebounceTimer);
+			semanticDebounceTimer = null;
+		}
+		isPendingSemantic = false;
+	}
+
 	function cleanupResources(): void {
+		clearSemanticDebounce();
 		searchSeq += 1;
 		bm25Index = null;
 		blobUrls.revokeAll();
@@ -155,6 +230,7 @@
 		semanticProgress = null;
 		semanticStatusText = '';
 		semanticError = null;
+		isPendingSemantic = false;
 		isEmbeddingQuery = false;
 	}
 
@@ -277,7 +353,8 @@
 		}
 	}
 
-	async function runSearch(): Promise<void> {
+	async function runSearch(options?: { debounceSemantic?: boolean }): Promise<void> {
+		clearSemanticDebounce();
 		const seq = ++searchSeq;
 		const index = loadedIndex;
 		const trimmed = query.trim();
@@ -324,47 +401,66 @@
 			: { mode: 'lexical' as const, hits: [], totalMatches: 0, error: null };
 
 		if (seq !== searchSeq) return;
+		const lexicalMs = performance.now() - t0;
 		hits = lexicalRes.hits;
 		totalMatches = lexicalRes.totalMatches;
 		searchError = lexicalRes.error;
-		searchMs = performance.now() - t0;
+		searchMs = lexicalMs;
 
 		if (targetMode !== 'hybrid' || !embedClient || semanticState !== 'ready') {
 			isEmbeddingQuery = false;
 			return;
 		}
 
-		isEmbeddingQuery = true;
-		try {
-			const { vector } = await embedClient.embed(trimmed);
-			if (seq !== searchSeq) return;
-			const semanticRes = searchVectors(index, vector, {
-				subject: selectedSubject,
-				limit: DEFAULT_SEARCH_LIMIT
-			});
-			const merged = mergeHybridRrf(lexicalRes, semanticRes, {
-				limit: DEFAULT_SEARCH_LIMIT
-			});
-			hits = merged.hits;
-			totalMatches = merged.totalMatches;
-			searchError = merged.error;
-			searchMs = performance.now() - t0;
-		} catch (err) {
-			if (seq !== searchSeq) return;
-			if (err instanceof DOMException && err.name === 'AbortError') return;
-			searchError = `Semantic search failed (showing lexical results): ${
-				err instanceof Error ? err.message : String(err)
-			}`;
-		} finally {
-			if (seq === searchSeq) {
-				isEmbeddingQuery = false;
+		const executeSemanticMerge = async (): Promise<void> => {
+			if (seq !== searchSeq || !embedClient || semanticState !== 'ready') return;
+			isPendingSemantic = false;
+			isEmbeddingQuery = true;
+			const semanticStart = performance.now();
+			try {
+				const { vector } = await embedClient.embed(trimmed);
+				if (seq !== searchSeq) return;
+				const semanticRes = searchVectors(index, vector, {
+					subject: selectedSubject,
+					limit: DEFAULT_SEARCH_LIMIT
+				});
+				const merged = mergeHybridRrf(lexicalRes, semanticRes, {
+					limit: DEFAULT_SEARCH_LIMIT
+				});
+				hits = merged.hits;
+				totalMatches = merged.totalMatches;
+				searchError = merged.error;
+				searchMs = lexicalMs + (performance.now() - semanticStart);
+			} catch (err) {
+				if (seq !== searchSeq) return;
+				if (err instanceof DOMException && err.name === 'AbortError') return;
+				searchError = `Semantic search failed (showing lexical results): ${
+					err instanceof Error ? err.message : String(err)
+				}`;
+			} finally {
+				if (seq === searchSeq) {
+					isEmbeddingQuery = false;
+				}
 			}
+		};
+
+		if (options?.debounceSemantic) {
+			isEmbeddingQuery = false;
+			isPendingSemantic = true;
+			semanticDebounceTimer = setTimeout(() => {
+				semanticDebounceTimer = null;
+				isPendingSemantic = false;
+				void executeSemanticMerge();
+			}, SEMANTIC_DEBOUNCE_MS);
+			return;
 		}
+
+		await executeSemanticMerge();
 	}
 
 	function handleQueryInput(event: Event): void {
 		query = (event.currentTarget as HTMLInputElement).value;
-		void runSearch();
+		void runSearch({ debounceSemantic: true });
 	}
 
 	function setMode(mode: SearchMode): void {
@@ -643,8 +739,10 @@
 				/>
 				<output aria-live="polite" data-mode={activeMode}>
 					{modeBadgeText}
-					{#if isEmbeddingQuery}
-						<span> (embedding…)</span>
+					{#if isPendingSemantic}
+						<span> (waiting for ONNX…)</span>
+					{:else if isEmbeddingQuery}
+						<span> (running ONNX…)</span>
 					{/if}
 				</output>
 
@@ -653,6 +751,7 @@
 					<button
 						type="button"
 						aria-pressed={selectedMode === 'auto'}
+						title="Automatically choose Regex, Lexical, or Hybrid (Lexical + ONNX)"
 						onclick={() => setMode('auto')}
 					>
 						Auto
@@ -662,26 +761,29 @@
 						aria-pressed={selectedMode === 'hybrid'}
 						disabled={!loadedIndex.modelSupported}
 						title={loadedIndex.modelSupported
-							? 'Hybrid lexical + semantic search'
+							? 'Combine instant lexical search with local ONNX semantic embeddings'
 							: 'Disabled because the index model is unsupported'}
 						onclick={() => setMode('hybrid')}
 					>
-						Hybrid
+						Hybrid (Lexical + ONNX)
 					</button>
 					<button
 						type="button"
 						aria-pressed={selectedMode === 'lexical'}
+						title="Instant accent-folded BM25 word and quoted phrase search"
 						onclick={() => setMode('lexical')}
 					>
-						Lexical
+						Lexical (Words)
 					</button>
 					<button
 						type="button"
 						aria-pressed={selectedMode === 'regex'}
+						title="Match JavaScript regular expressions against raw page text"
 						onclick={() => setMode('regex')}
 					>
-						Regex
+						Regex (/pattern/)
 					</button>
+					<p><small>{modeDescription}</small></p>
 				</fieldset>
 			</form>
 		</search>
@@ -731,20 +833,28 @@
 						in {searchMs.toFixed(1)} ms
 					{/if}
 					— mode: {activeMode}
+					{#if hitBreakdown}
+						({hitBreakdown})
+					{/if}
+					{#if isPendingSemantic}
+						— waiting for ONNX…
+					{:else if isEmbeddingQuery}
+						— running ONNX…
+					{/if}
 				</output>
 
 				{#if hits.length === 0 && !searchError}
 					<p>No matches found.</p>
 				{:else}
 					<ol>
-						{#each hits as hit (`${hit.fileIdx}:${hit.pageNum}`)}
+						{#each displayHits as { hit, matchKind, matchLabel } (`${hit.fileIdx}:${hit.pageNum}`)}
 							<li>
-								<article>
+								<article data-match-kind={matchKind}>
 									<header>
+										<span data-match-badge={matchKind}>{matchLabel}</span>
 										<strong>{hit.fileName}</strong>
 										<span>[{hit.subject}]</span>
 										<span>p.{hit.pageNum}</span>
-										<span>({hit.sources.join(' + ')})</span>
 									</header>
 									<p>
 										{#each splitHighlights(hit.snippet, hit.highlights) as seg, idx (idx)}
@@ -777,3 +887,66 @@
 		</section>
 	{/if}
 </main>
+
+<style>
+	button[aria-pressed='true'] {
+		font-weight: 700;
+		background-color: Highlight;
+		color: HighlightText;
+		border-color: Highlight;
+	}
+
+	article[data-match-kind] {
+		border-left: 4px solid transparent;
+		padding-left: 0.75rem;
+		margin-bottom: 0.75rem;
+	}
+
+	article[data-match-kind='lexical'] {
+		border-left-color: #137333;
+	}
+
+	article[data-match-kind='semantic'] {
+		border-left-color: #7627bb;
+	}
+
+	article[data-match-kind='hybrid'] {
+		border-left-color: #1967d2;
+	}
+
+	article[data-match-kind='regex'] {
+		border-left-color: #b06000;
+	}
+
+	span[data-match-badge] {
+		display: inline-block;
+		font-size: 0.75em;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		padding: 0.1em 0.45em;
+		border-radius: 3px;
+		border: 1px solid currentColor;
+		margin-right: 0.4rem;
+		vertical-align: middle;
+	}
+
+	span[data-match-badge='lexical'] {
+		color: #137333;
+		background-color: #e6f4ea;
+	}
+
+	span[data-match-badge='semantic'] {
+		color: #7627bb;
+		background-color: #f3e8fd;
+	}
+
+	span[data-match-badge='hybrid'] {
+		color: #1967d2;
+		background-color: #e8f0fe;
+	}
+
+	span[data-match-badge='regex'] {
+		color: #b06000;
+		background-color: #fef7e0;
+	}
+</style>

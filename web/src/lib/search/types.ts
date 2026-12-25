@@ -18,6 +18,7 @@ export interface SearchHit {
 	snippet: string;
 	highlights: MatchSpan[];
 	score: number;
+	semanticScore?: number;
 	sources: SearchSource[];
 }
 

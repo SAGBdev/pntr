@@ -204,7 +204,7 @@ test('loaded folder surfaces warnings, searches across modes, filters subjects, 
 
 		// Regex search matching equation number
 		await searchInput.fill('/\\(\\d+\\.\\d+\\)/');
-		await expect(page.locator('output[data-mode="regex"]')).toContainText('AUTO: REGEX');
+		await expect(page.locator('output[data-mode="regex"]')).toContainText('AUTO → REGEX');
 		await expect(page.getByText('matrices.pdf', { exact: true })).toBeVisible();
 		await expect(page.locator('mark').first()).toHaveText('(2.4)');
 
@@ -245,7 +245,7 @@ test('unsupported model disables hybrid mode while keeping regex and lexical act
 
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
 		await expect(page.locator('main')).toHaveAttribute('data-model-mismatch', 'true');
-		await expect(page.getByRole('button', { name: 'Hybrid', exact: true })).toBeDisabled();
+		await expect(page.getByRole('button', { name: /^Hybrid\b/ })).toBeDisabled();
 		await expect(page.getByText('Semantic mode is disabled')).toBeVisible();
 
 		await page.locator('#search-input').fill('autovalores');

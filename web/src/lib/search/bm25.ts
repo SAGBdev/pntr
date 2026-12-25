@@ -11,6 +11,8 @@ import {
 const K1 = 1.5;
 const B = 0.75;
 const DEFAULT_LIMIT = 50;
+const MIN_PREFIX_LEN = 3;
+const PREFIX_WEIGHT = 0.65;
 
 const COMBINING_MARKS_PATTERN = /[\u0300-\u036f]/g;
 const QUOTED_PHRASE_PATTERN = /"([^"]+)"/g;
@@ -206,25 +208,39 @@ export class Bm25Index {
 		const limit = options?.limit ?? DEFAULT_LIMIT;
 		const numDocs = this.docs.length;
 		const scores = new Map<number, number>();
+		const matchedTerms = new Set<string>();
 
 		for (const term of terms) {
-			const list = this.postings.get(term);
-			if (!list || list.length === 0) continue;
+			const matchingEntries: Array<{ list: Posting[]; weight: number; matchedTerm: string }> = [];
+			const exactList = this.postings.get(term);
+			if (exactList && exactList.length > 0) {
+				matchingEntries.push({ list: exactList, weight: 1, matchedTerm: term });
+			}
 
-			const df = list.length;
-			const idf = Math.log(1 + (numDocs - df + 0.5) / (df + 0.5));
+			if (term.length >= MIN_PREFIX_LEN) {
+				for (const [indexedTerm, list] of this.postings) {
+					if (indexedTerm !== term && indexedTerm.startsWith(term) && list.length > 0) {
+						matchingEntries.push({ list, weight: PREFIX_WEIGHT, matchedTerm: indexedTerm });
+					}
+				}
+			}
 
-			for (const { docIdx, tf } of list) {
-				const doc = this.docs[docIdx];
-				if (subjectFilter !== null && doc.subject !== subjectFilter) continue;
+			for (const { list, weight, matchedTerm } of matchingEntries) {
+				matchedTerms.add(matchedTerm);
+				const df = list.length;
+				const idf = Math.log(1 + (numDocs - df + 0.5) / (df + 0.5));
 
-				const normFactor = 1 - B + B * (doc.length / this.avgDocLen);
-				const termScore = idf * ((tf * (K1 + 1)) / (tf + K1 * normFactor));
-				scores.set(docIdx, (scores.get(docIdx) ?? 0) + termScore);
+				for (const { docIdx, tf } of list) {
+					const doc = this.docs[docIdx];
+					if (subjectFilter !== null && doc.subject !== subjectFilter) continue;
+
+					const normFactor = 1 - B + B * (doc.length / this.avgDocLen);
+					const termScore = weight * idf * ((tf * (K1 + 1)) / (tf + K1 * normFactor));
+					scores.set(docIdx, (scores.get(docIdx) ?? 0) + termScore);
+				}
 			}
 		}
 
-		const termSet = new Set(terms);
 		const candidates: Array<{ doc: IndexedDoc; score: number }> = [];
 
 		if (phrases.length > 0) {
@@ -259,7 +275,7 @@ export class Bm25Index {
 
 		for (let i = 0; i < take; i++) {
 			const { doc, score } = candidates[i];
-			const ranges = this.collectHighlightRanges(doc, phrases, termSet);
+			const ranges = this.collectHighlightRanges(doc, phrases, matchedTerms);
 			const { snippet, highlights } = buildLineSnippet(doc.text, ranges);
 
 			hits.push({

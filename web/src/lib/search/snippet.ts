@@ -133,6 +133,57 @@ export function buildLineSnippet(
 	return { snippet, highlights };
 }
 
+const JUNK_LEADING_LINE_PATTERN = /^(?:\d{1,4}|[\p{L}\p{N}])$/u;
+
+export function buildChunkSnippet(
+	text: string,
+	charStart: number,
+	charEnd: number,
+	maxChars = 220
+): SnippetResult {
+	const safeStart = Math.max(0, Math.min(text.length, charStart));
+	const safeEnd = Math.max(safeStart, Math.min(text.length, charEnd));
+	if (safeEnd <= safeStart) {
+		return { snippet: '', highlights: [] };
+	}
+
+	const rawChunk = text.slice(safeStart, safeEnd);
+	const lines = rawChunk
+		.split(/\r?\n/)
+		.map((line) => line.replace(/\s+/g, ' ').trim())
+		.filter((line) => line.length > 0);
+
+	if (lines.length === 0) {
+		return { snippet: '', highlights: [] };
+	}
+
+	// Skip leading bare page numbers (e.g. "11") or single-character labels (e.g. "a")
+	// when substantive text follows in the same chunk.
+	let firstSubstantive = 0;
+	while (
+		firstSubstantive < lines.length - 1 &&
+		JUNK_LEADING_LINE_PATTERN.test(lines[firstSubstantive])
+	) {
+		firstSubstantive++;
+	}
+
+	const collapsed = lines.slice(firstSubstantive).join(' ');
+	if (collapsed.length <= maxChars) {
+		return { snippet: collapsed, highlights: [] };
+	}
+
+	let clipEnd = maxChars;
+	const lastSpace = collapsed.lastIndexOf(' ', maxChars);
+	if (lastSpace > Math.floor(maxChars * 0.6)) {
+		clipEnd = lastSpace;
+	}
+
+	return {
+		snippet: `${collapsed.slice(0, clipEnd).trimEnd()}…`,
+		highlights: []
+	};
+}
+
 export function splitHighlights(snippet: string, highlights: MatchSpan[]): HighlightSegment[] {
 	if (snippet.length === 0) return [];
 	const merged = normalizeSpans(highlights, snippet.length);

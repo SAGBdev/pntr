@@ -6,7 +6,7 @@ import { Bm25Index, foldText } from './bm25';
 import { mergeHybridRrf } from './hybrid';
 import { searchRegex } from './regex';
 import { detectSearchMode, parseRegexQuery } from './router';
-import { splitHighlights } from './snippet';
+import { buildChunkSnippet, splitHighlights } from './snippet';
 import { searchVectors } from './vector';
 
 const samplePayload: PointerPayload = {
@@ -137,6 +137,26 @@ describe('Bm25Index', () => {
 		const miss = index.search('"carga electrica"');
 		expect(miss.hits).toHaveLength(0);
 	});
+
+	it('matches token prefixes of 3+ chars and ranks exact matches above prefix matches', () => {
+		const prefixRes = index.search('compl');
+		expect(prefixRes.hits).toHaveLength(1);
+		expect(prefixRes.hits[0].fileName).toBe('tp12.pdf');
+
+		const marked = splitHighlights(prefixRes.hits[0].snippet, prefixRes.hits[0].highlights)
+			.filter((s) => s.mark)
+			.map((s) => s.text.toLowerCase());
+		expect(marked).toEqual(['complejidad']);
+	});
+});
+
+describe('buildChunkSnippet', () => {
+	it('skips leading page numbers and single-char labels in chunk previews', () => {
+		const text = '11\na\nTEOREMA DEL COSENO\nEn todo triángulo el cuadrado de un lado...';
+		const res = buildChunkSnippet(text, 0, text.length, 220);
+		expect(res.snippet).toBe('TEOREMA DEL COSENO En todo triángulo el cuadrado de un lado...');
+		expect(res.highlights).toEqual([]);
+	});
 });
 
 describe('searchVectors & mergeHybridRrf', () => {
@@ -227,6 +247,7 @@ describe('searchVectors & mergeHybridRrf', () => {
 		expect(merged.hits[0].pageNum).toBe(1);
 		expect(merged.hits[0].sources).toEqual(['lexical', 'semantic']);
 		expect(merged.hits[0].highlights.length).toBeGreaterThan(0);
+		expect(merged.hits[0].semanticScore).toBeCloseTo(0.9, 1);
 
 		const lexRank = lexical.hits.findIndex((h) => h.fileIdx === 0 && h.pageNum === 1) + 1;
 		const semRank = semantic.hits.findIndex((h) => h.fileIdx === 0 && h.pageNum === 1) + 1;

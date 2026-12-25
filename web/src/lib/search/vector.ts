@@ -1,5 +1,5 @@
 import { getSubject, type ParsedPointerOk } from '../pointer';
-import { buildLineSnippet } from './snippet';
+import { buildChunkSnippet } from './snippet';
 import { getFileName, type SearchHit, type SearchOptions, type SearchResult } from './types';
 
 const DEFAULT_LIMIT = 50;
@@ -63,7 +63,7 @@ export function searchVectors(
 		const [pageIdx, charStart, charEnd] = payload.chunks[chunkIdx];
 		const [fileIdx, pageNum, text] = payload.pages[pageIdx];
 		const file = payload.files[fileIdx];
-		const { snippet } = buildLineSnippet(text, [{ start: charStart, end: charEnd }]);
+		const { snippet } = buildChunkSnippet(text, charStart, charEnd);
 
 		hits.push({
 			fileIdx,
@@ -74,6 +74,7 @@ export function searchVectors(
 			snippet,
 			highlights: [],
 			score,
+			semanticScore: score,
 			sources: ['semantic']
 		});
 	}

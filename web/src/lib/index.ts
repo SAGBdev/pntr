@@ -56,6 +56,7 @@ export {
 
 export { detectSearchMode, parseRegexQuery } from './search/router';
 export {
+	buildChunkSnippet,
 	buildLineSnippet,
 	splitHighlights,
 	type HighlightSegment,

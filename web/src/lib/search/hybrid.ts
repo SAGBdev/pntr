@@ -41,12 +41,15 @@ export function mergeHybridRrf(
 
 			const existingHasHighlights = existing.hit.highlights.length > 0;
 			const candidateHasHighlights = candidate.highlights.length > 0;
+			const preservedSemanticScore = existing.hit.semanticScore ?? candidate.semanticScore;
 
 			if (
 				(candidateHasHighlights && !existingHasHighlights) ||
 				(preferSnippet && candidateHasHighlights === existingHasHighlights)
 			) {
-				existing.hit = { ...candidate };
+				existing.hit = { ...candidate, semanticScore: preservedSemanticScore };
+			} else if (preservedSemanticScore !== undefined) {
+				existing.hit.semanticScore = preservedSemanticScore;
 			}
 		}
 	}
