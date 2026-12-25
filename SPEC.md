@@ -66,7 +66,7 @@ A fast, dependable, local-first search utility for university subject folders. P
   * **Progressive Search Timing:** Regex and lexical BM25 run **immediately** on every keystroke; ONNX semantic embedding is **debounced by 300 ms** during typing (cancelled/run immediately on Enter, mode change, or subject filter change).
   * **Status & Health section:** Indexed PDF/page/chunk counts, drift alert (*"1 added, 0 modified, 0 deleted"* with expandable file lists), scanned PDFs warning (with page numbers), extraction error list, and model status (`warming up` / `ready (wasm|webgpu)` / `unsupported`).
   * **Filter section:** Clickable subfolder/subject buttons derived from top-level POSIX path segments.
-  * **Results section:** Ordered list with color-coded per-result match badges (`LEXICAL`, `LEXICAL + SEMANTIC (XX%)`, `SEMANTIC · ONNX (XX%)`, `REGEX`), filename, subject, page number, `<mark>`-highlighted lexical/regex line snippets or cleaned chunk previews (skipping bare page-number / 1-char leading lines; XSS-safe segment rendering, no `{@html}`), direct open button (`blob:...#page=N`), and 1-click copy (`filename p.N`).
+  * **Results section:** Ordered list with color-coded per-result match badges (`LEXICAL`, `LEXICAL + SEMANTIC (XX%)`, `SEMANTIC · ONNX (XX%)`, `REGEX`), filename, subject, page number with vertical page-area hint (`Top` / `Middle` / `Bottom`), `<mark>`-highlighted lexical/regex line snippets or cleaned chunk previews (skipping bare page-number / 1-char leading lines; XSS-safe segment rendering, no `{@html}`), direct open button (`blob:...#page=N&view=FitH[,<top>]`), and 1-click copy (`filename p.N`).
 * **Styling Pass (`v0.2.0`):** Compact bento grid layout (inspired by `oklch.com` utility density) layered onto the existing semantic markup.
 * **Core UI States:**
   1. **No Folder Loaded:** Folder picker + 1-line `uvx` command for first-time indexing.
@@ -262,7 +262,8 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 - [x] **Obvious Search Modes & Match Badges:** Explicit mode labels, active button highlights, live ONNX pending/running indicators, and color-coded per-result match badges (`LEXICAL`, `LEXICAL + SEMANTIC`, `SEMANTIC · ONNX`, `REGEX`) with ONNX similarity %.
 - [x] **BM25 Prefix Matching & Semantic Chunk Snippets:** 3+ char token prefix matching in BM25 and cleaned chunk excerpts skipping bare page-number / 1-char lines.
 - [x] **Route `q8` Models to WASM SIMD:** Avoid WebGPU CPU-fallback latency on quantized ONNX models.
-- [ ] **Hybrid Ranking Cleanup:** Filter common ES/EN stopwords in BM25 (outside quoted phrases) and apply a semantic relevance cutoff so weak tail hits don't fill all 50 slots.
-- [ ] **Remember Last Opened Folder (Chromium):** Persist `FileSystemDirectoryHandle` in IndexedDB for 1-click folder reopen.
+- [x] **Page-Area Hints & FitH PDF Zoom/Scroll:** Display `Top` / `Middle` / `Bottom` on every hit and open PDFs with `#page=N&view=FitH[,<approxTop>]`.
+- [x] **Hybrid Ranking Cleanup:** Filter common ES/EN stopwords in BM25 (outside quoted phrases), apply a semantic relevance cutoff (`minScore` + `maxScoreDrop`) in vector search, and weight lexical above semantic in Hybrid RRF (`1.4` vs `1.0`).
+- [x] **Remember Last Opened Folder (Chromium):** Persist `FileSystemDirectoryHandle` in IndexedDB with 1-click **"Reopen"** (auto-reopens when read permission is already granted; degrades silently on Firefox/Safari).
 - [ ] **Compact Bento-Grid Styling Pass & Keyboard Navigation:** Utility-dense styling (light/dark) + `↑`/`↓`/`Enter` result navigation.
 - [ ] **GitHub Pages Deployment & `v0.2.0` Release Prep:** Add GitHub Actions Pages workflow, update copyable `uvx` command to the GitHub URL, document Windows/WSL2 workflow in `README.md`, and bump versions to `0.2.0`.

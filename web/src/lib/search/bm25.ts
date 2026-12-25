@@ -15,6 +15,180 @@ const DEFAULT_LIMIT = 50;
 const MIN_PREFIX_LEN = 3;
 const PREFIX_WEIGHT = 0.65;
 
+// Accent-folded high-frequency Spanish & English function words filtered from
+// unquoted BM25 queries (unless all query terms are stopwords). Quoted phrases
+// always keep stopwords verbatim.
+const STOPWORDS = new Set([
+	// Spanish
+	'a',
+	'al',
+	'algo',
+	'ante',
+	'aquel',
+	'aquella',
+	'aquellas',
+	'aquellos',
+	'asi',
+	'bajo',
+	'como',
+	'con',
+	'contra',
+	'cual',
+	'cuales',
+	'cuando',
+	'cuanto',
+	'cuya',
+	'cuyo',
+	'de',
+	'del',
+	'desde',
+	'donde',
+	'e',
+	'el',
+	'ella',
+	'ellas',
+	'ellos',
+	'en',
+	'entre',
+	'era',
+	'eran',
+	'es',
+	'esa',
+	'esas',
+	'ese',
+	'eso',
+	'esos',
+	'esta',
+	'estaba',
+	'estan',
+	'estar',
+	'estas',
+	'este',
+	'esto',
+	'estos',
+	'fue',
+	'fueron',
+	'ha',
+	'hacia',
+	'han',
+	'hasta',
+	'hay',
+	'la',
+	'las',
+	'le',
+	'les',
+	'lo',
+	'los',
+	'mas',
+	'me',
+	'mi',
+	'mis',
+	'muy',
+	'ni',
+	'no',
+	'nos',
+	'o',
+	'para',
+	'pero',
+	'por',
+	'porque',
+	'pues',
+	'que',
+	'quien',
+	'quienes',
+	'se',
+	'segun',
+	'ser',
+	'si',
+	'sin',
+	'sino',
+	'sobre',
+	'solo',
+	'son',
+	'su',
+	'sus',
+	'tambien',
+	'te',
+	'tras',
+	'tu',
+	'tus',
+	'u',
+	'un',
+	'una',
+	'unas',
+	'uno',
+	'unos',
+	'y',
+	'ya',
+	// English
+	'about',
+	'after',
+	'an',
+	'and',
+	'are',
+	'as',
+	'at',
+	'be',
+	'been',
+	'being',
+	'between',
+	'but',
+	'by',
+	'can',
+	'could',
+	'did',
+	'do',
+	'does',
+	'for',
+	'from',
+	'had',
+	'has',
+	'have',
+	'how',
+	'if',
+	'in',
+	'into',
+	'is',
+	'it',
+	'its',
+	'may',
+	'might',
+	'nor',
+	'not',
+	'of',
+	'on',
+	'or',
+	'our',
+	'over',
+	'should',
+	'so',
+	'that',
+	'the',
+	'their',
+	'these',
+	'they',
+	'this',
+	'those',
+	'through',
+	'to',
+	'under',
+	'up',
+	'was',
+	'we',
+	'were',
+	'what',
+	'when',
+	'where',
+	'which',
+	'who',
+	'why',
+	'will',
+	'with',
+	'would',
+	'you',
+	'your'
+]);
+
 const COMBINING_MARKS_PATTERN = /[\u0300-\u036f]/g;
 const QUOTED_PHRASE_PATTERN = /"([^"]+)"/g;
 const TOKEN_PATTERN = /[\p{L}\p{N}]+(?:\([\p{L}\p{N},]+\))?(?:[+#=-][\p{L}\p{N}]+)*[+#]*/gu;
@@ -126,15 +300,24 @@ function parseLexicalQuery(query: string): ParsedQuery {
 		remaining += ` ${phrase}`;
 	}
 
-	const termSet = new Set<string>();
+	const rawTerms: string[] = [];
+	const seen = new Set<string>();
 	const foldedRemaining = foldText(remaining);
 	for (const tok of tokenizeFolded(foldedRemaining)) {
-		termSet.add(tok.term);
+		if (!seen.has(tok.term)) {
+			seen.add(tok.term);
+			rawTerms.push(tok.term);
+		}
 	}
+
+	const filteredTerms = rawTerms.filter((term) => !STOPWORDS.has(term));
+	// Only drop stopwords when at least one substantive term (or exact quoted phrase)
+	// remains, so searching literally for a stopword still returns results.
+	const terms = filteredTerms.length > 0 ? filteredTerms : rawTerms;
 
 	return {
 		phrases,
-		terms: Array.from(termSet)
+		terms
 	};
 }
 

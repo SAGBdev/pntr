@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import {
 		Bm25Index,
+		clearLastFolderHandle,
 		createBlobUrlManager,
 		detectDrift,
 		detectSearchMode,
@@ -9,11 +10,14 @@
 		extractSubjects,
 		loadFromDirectoryHandle,
 		loadFromFileList,
+		loadLastFolderHandle,
 		mergeHybridRrf,
 		parsePointer,
+		saveLastFolderHandle,
 		searchRegex,
 		searchVectors,
 		splitHighlights,
+		verifyReadPermission,
 		type DriftReport,
 		type EmbedDevice,
 		type EmbedProgressEvent,
@@ -22,6 +26,7 @@
 		type ParsedPointer,
 		type ParsedPointerOk,
 		type ResolvedSearchMode,
+		type SavedFolderEntry,
 		type SearchHit,
 		type SearchMode
 	} from '#lib';
@@ -37,9 +42,15 @@
 	const INDEX_COMMAND = 'uvx --from ./indexer pointer index <folder>';
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/ (press / to focus)';
 	const DEFAULT_SEARCH_LIMIT = 50;
+	const SEMANTIC_CANDIDATE_LIMIT = 25;
+	const SEMANTIC_MIN_SCORE = 0.79;
+	const SEMANTIC_MAX_DROP = 0.08;
+	const HYBRID_LEXICAL_WEIGHT = 1.4;
 	const SEMANTIC_DEBOUNCE_MS = 300;
 
 	let folder = $state<LoadedFolder | null>(null);
+	let savedFolder = $state<SavedFolderEntry | null>(null);
+	let isReopeningFolder = $state(false);
 	let folderError = $state<string | null>(null);
 	let parsedPointer = $state<ParsedPointer | null>(null);
 	let drift = $state<DriftReport | null>(null);
@@ -241,6 +252,19 @@
 		isEmbeddingQuery = false;
 	}
 
+	onMount(() => {
+		if (!supportsDirectoryPicker) return;
+		void (async () => {
+			const saved = await loadLastFolderHandle();
+			if (!saved || folder) return;
+			savedFolder = saved;
+			const perm = await verifyReadPermission(saved.handle, false);
+			if (perm === 'granted' && !folder) {
+				await reopenSavedFolder(false);
+			}
+		})();
+	});
+
 	onDestroy(() => {
 		cleanupResources();
 		if (copyTimer) clearTimeout(copyTimer);
@@ -340,10 +364,49 @@
 			const handle = await picker({ mode: 'read' });
 			const loaded = await loadFromDirectoryHandle(handle);
 			await applyLoadedFolder(loaded);
+			const persisted = await saveLastFolderHandle(handle);
+			if (persisted) {
+				savedFolder = { handle, name: handle.name || loaded.name, savedAt: Date.now() };
+			}
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
 			folderError = err instanceof Error ? err.message : String(err);
 		}
+	}
+
+	async function reopenSavedFolder(requestPermission: boolean): Promise<void> {
+		const target = savedFolder;
+		if (!target) return;
+		isReopeningFolder = true;
+		folderError = null;
+		try {
+			const perm = await verifyReadPermission(target.handle, requestPermission);
+			if (perm !== 'granted') {
+				if (requestPermission) {
+					folderError = `Permission to read "${target.name || 'saved folder'}" was not granted.`;
+				}
+				return;
+			}
+			const loaded = await loadFromDirectoryHandle(target.handle);
+			await applyLoadedFolder(loaded);
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			if (err instanceof DOMException && err.name === 'NotFoundError') {
+				const missingName = target.name || 'saved folder';
+				await clearLastFolderHandle();
+				savedFolder = null;
+				folderError = `Saved folder "${missingName}" could not be found. It may have been moved or deleted.`;
+				return;
+			}
+			folderError = err instanceof Error ? err.message : String(err);
+		} finally {
+			isReopeningFolder = false;
+		}
+	}
+
+	async function forgetSavedFolder(): Promise<void> {
+		await clearLastFolderHandle();
+		savedFolder = null;
 	}
 
 	async function handleFileInputChange(event: Event): Promise<void> {
@@ -429,10 +492,14 @@
 				if (seq !== searchSeq) return;
 				const semanticRes = searchVectors(index, vector, {
 					subject: selectedSubject,
-					limit: DEFAULT_SEARCH_LIMIT
+					limit: SEMANTIC_CANDIDATE_LIMIT,
+					minScore: SEMANTIC_MIN_SCORE,
+					maxScoreDrop: SEMANTIC_MAX_DROP
 				});
 				const merged = mergeHybridRrf(lexicalRes, semanticRes, {
-					limit: DEFAULT_SEARCH_LIMIT
+					limit: DEFAULT_SEARCH_LIMIT,
+					lexicalWeight: HYBRID_LEXICAL_WEIGHT,
+					semanticWeight: 1
 				});
 				hits = merged.hits;
 				totalMatches = merged.totalMatches;
@@ -539,6 +606,22 @@
 
 		<div>
 			{#if supportsDirectoryPicker}
+				{#if !folder && savedFolder}
+					<button
+						type="button"
+						disabled={isReopeningFolder}
+						onclick={() => void reopenSavedFolder(true)}
+					>
+						{isReopeningFolder ? 'Reopening…' : `Reopen "${savedFolder.name || 'last folder'}"`}
+					</button>
+					<button
+						type="button"
+						disabled={isReopeningFolder}
+						onclick={() => void forgetSavedFolder()}
+					>
+						Forget
+					</button>
+				{/if}
 				<button type="button" onclick={() => void handleDirectoryPicker()}>
 					{folder ? 'Change folder' : 'Open folder'}
 				</button>

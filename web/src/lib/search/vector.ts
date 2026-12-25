@@ -10,10 +10,15 @@ import {
 
 const DEFAULT_LIMIT = 50;
 
+export interface VectorSearchOptions extends SearchOptions {
+	minScore?: number;
+	maxScoreDrop?: number;
+}
+
 export function searchVectors(
 	index: ParsedPointerOk,
 	queryVec: Float32Array,
-	options?: SearchOptions
+	options?: VectorSearchOptions
 ): SearchResult {
 	const { dims, scales, vectors, payload } = index;
 	if (!dims || queryVec.length !== dims) {
@@ -60,7 +65,17 @@ export function searchVectors(
 		}
 	}
 
-	const ranked = Array.from(bestByPage.values()).sort((a, b) => b.score - a.score);
+	let ranked = Array.from(bestByPage.values()).sort((a, b) => b.score - a.score);
+
+	const minScore = options?.minScore;
+	const maxScoreDrop = options?.maxScoreDrop;
+	if (ranked.length > 0 && (minScore !== undefined || maxScoreDrop !== undefined)) {
+		const topScore = ranked[0].score;
+		const dropFloor = maxScoreDrop !== undefined ? topScore - maxScoreDrop : -Infinity;
+		const floor = Math.max(minScore ?? -Infinity, dropFloor);
+		ranked = ranked.filter((item) => item.score >= floor);
+	}
+
 	const take = Math.min(limit, ranked.length);
 	const hits: SearchHit[] = [];
 

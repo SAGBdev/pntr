@@ -6,6 +6,8 @@ const DEFAULT_LIMIT = 50;
 export interface HybridMergeOptions {
 	k?: number;
 	limit?: number;
+	lexicalWeight?: number;
+	semanticWeight?: number;
 }
 
 export function mergeHybridRrf(
@@ -15,13 +17,15 @@ export function mergeHybridRrf(
 ): SearchResult {
 	const k = options?.k ?? DEFAULT_RRF_K;
 	const limit = options?.limit ?? DEFAULT_LIMIT;
+	const lexicalWeight = options?.lexicalWeight ?? 1;
+	const semanticWeight = options?.semanticWeight ?? 1;
 
 	const merged = new Map<string, { hit: SearchHit; score: number; sources: Set<SearchSource> }>();
 
-	function accumulate(result: SearchResult, preferSnippet: boolean): void {
+	function accumulate(result: SearchResult, weight: number, preferSnippet: boolean): void {
 		for (let i = 0; i < result.hits.length; i++) {
 			const candidate = result.hits[i];
-			const rrfContribution = 1 / (k + i + 1);
+			const rrfContribution = weight / (k + i + 1);
 			const key = `${candidate.fileIdx}:${candidate.pageNum}`;
 			const existing = merged.get(key);
 
@@ -55,8 +59,8 @@ export function mergeHybridRrf(
 	}
 
 	// Lexical hits added first so their highlighted snippet is preferred when tied.
-	accumulate(lexical, true);
-	accumulate(semantic, false);
+	accumulate(lexical, lexicalWeight, true);
+	accumulate(semantic, semanticWeight, false);
 
 	const hits: SearchHit[] = Array.from(merged.values())
 		.sort(

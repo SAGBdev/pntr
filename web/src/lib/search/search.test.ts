@@ -149,6 +149,22 @@ describe('Bm25Index', () => {
 			.map((s) => s.text.toLowerCase());
 		expect(marked).toEqual(['complejidad']);
 	});
+
+	it('filters ES/EN stopwords in unquoted queries while preserving phrases and stopword-only fallback', () => {
+		// "de" appears on pages 0 and 1, "hash" only on page 2 -> dropping "de" returns only page 2.
+		const filtered = index.search('la tabla de hash');
+		expect(filtered.hits).toHaveLength(1);
+		expect(filtered.hits[0].fileName).toBe('tp12.pdf');
+
+		// Quoted phrases still enforce stopwords verbatim.
+		const quoted = index.search('"ley de gauss"');
+		expect(quoted.hits).toHaveLength(1);
+		expect(quoted.hits[0].pageNum).toBe(1);
+
+		// Query containing only stopwords falls back to searching them rather than returning empty.
+		const onlyStopwords = index.search('de');
+		expect(onlyStopwords.hits.length).toBeGreaterThan(0);
+	});
 });
 
 describe('buildChunkSnippet', () => {
@@ -264,5 +280,45 @@ describe('searchVectors & mergeHybridRrf', () => {
 		expect(lexRank).toBe(2);
 		expect(semRank).toBe(1);
 		expect(merged.hits[0].score).toBeCloseTo(1 / (60 + lexRank) + 1 / (60 + semRank), 6);
+	});
+
+	it('filters weak vector hits via minScore and maxScoreDrop', () => {
+		const idx = makeVectorIndex();
+		// Scores against [1,0,0,0] are ~1.0, ~0.8, ~0.0.
+		const byMin = searchVectors(idx, new Float32Array([1, 0, 0, 0]), { minScore: 0.5 });
+		expect(byMin.hits).toHaveLength(2);
+		expect(byMin.totalMatches).toBe(2);
+
+		const byDrop = searchVectors(idx, new Float32Array([1, 0, 0, 0]), {
+			minScore: 0.5,
+			maxScoreDrop: 0.1
+		});
+		expect(byDrop.hits).toHaveLength(1);
+		expect(byDrop.hits[0].pageNum).toBe(1);
+
+		const none = searchVectors(idx, new Float32Array([0, 0, 0, 1]), { minScore: 0.5 });
+		expect(none.hits).toHaveLength(0);
+		expect(none.totalMatches).toBe(0);
+	});
+
+	it('weights lexical above semantic in weighted RRF so exact #1 lexical beats semantic-only #1', () => {
+		const bm25 = new Bm25Index(samplePayload);
+		// Lexical matches only page 2 (Algoritmos/tp12.pdf)
+		const lexical = bm25.search('hash');
+		// Semantic strongly matches page 0 (Fisica/unidad-2.pdf) only
+		const semantic = searchVectors(makeVectorIndex(), new Float32Array([1, 0, 0, 0]), {
+			minScore: 0.9
+		});
+
+		const merged = mergeHybridRrf(lexical, semantic, {
+			k: 60,
+			lexicalWeight: 1.4,
+			semanticWeight: 1
+		});
+		expect(merged.hits).toHaveLength(2);
+		expect(merged.hits[0].fileName).toBe('tp12.pdf');
+		expect(merged.hits[0].sources).toEqual(['lexical']);
+		expect(merged.hits[1].fileName).toBe('unidad-2.pdf');
+		expect(merged.hits[1].sources).toEqual(['semantic']);
 	});
 });

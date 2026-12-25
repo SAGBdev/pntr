@@ -46,6 +46,14 @@ export {
 } from './folder';
 
 export {
+	clearLastFolderHandle,
+	loadLastFolderHandle,
+	saveLastFolderHandle,
+	verifyReadPermission,
+	type SavedFolderEntry
+} from './folder-store';
+
+export {
 	computePagePosition,
 	getFileName,
 	type MatchSpan,
@@ -68,7 +76,7 @@ export {
 } from './search/snippet';
 export { searchRegex } from './search/regex';
 export { Bm25Index, foldText } from './search/bm25';
-export { searchVectors } from './search/vector';
+export { searchVectors, type VectorSearchOptions } from './search/vector';
 export { mergeHybridRrf, type HybridMergeOptions } from './search/hybrid';
 
 export {
