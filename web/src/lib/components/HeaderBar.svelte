@@ -121,7 +121,7 @@
 	.tagline {
 		color: var(--fg-muted);
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		display: none;
 	}
 
@@ -161,7 +161,7 @@
 	}
 
 	.theme-switch-label {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 
 	.switch-track {
@@ -171,7 +171,7 @@
 		block-size: 1.375rem;
 		padding: 0.1875rem;
 		border-radius: var(--radius-pill);
-		background-color: light-dark(var(--p-slate-300), var(--p-slate-700));
+		background-color: var(--switch-track);
 		transition: background-color var(--dur-fast) var(--ease-snappy);
 	}
 
@@ -184,7 +184,7 @@
 		inline-size: 1rem;
 		block-size: 1rem;
 		border-radius: var(--radius-pill);
-		background-color: var(--p-white);
+		background-color: var(--switch-thumb);
 		transform: translateX(0);
 		transition: transform var(--dur-fast) var(--ease-snappy);
 	}

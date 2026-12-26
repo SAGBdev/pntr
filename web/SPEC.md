@@ -99,6 +99,7 @@ web/src/
     │   ├── SubjectFilter.svelte    # Top-left active subject rail (wide) → 1-row horizontal chip strip (split-screen/mobile)
     │   ├── HealthPanel.svelte      # Slim bottom status footer: <dl> stats, ONNX warm-up, upward warning drawers, keyboard hints
     │   ├── SearchBar.svelte        # <search>, #search-input (/), mode indicator + ONNX status, segmented mode switcher
+    │   ├── ResultsPanel.svelte     # Scrollable results bento pane, live match count/timing output, idle/empty states
     │   └── ResultRow.svelte        # Match badge, metadata (file/subject/page/area), XSS-safe snippet, Open/Copy actions + @container layout
     ├── folder.ts                   # Directory walk, fast hash, drift detection, Blob URL & FitH fragment builder
     ├── folder-store.ts             # IndexedDB FileSystemDirectoryHandle persistence (Chromium only)
@@ -165,7 +166,7 @@ Keep these stable attributes and hooks so styling and [page.svelte.e2e.ts](src/r
   - Control / recessed surface: `light-dark(oklch(0.93 0.009 82), oklch(0.355 0.02 300))` (`#423d48` step in dark mode).
   - Warm amber primary accent: `light-dark(oklch(0.52 0.135 66), oklch(0.74 0.115 79))` (derived from `oklch(0.7 0.1 79)`).
   - Match accents (all sRGB-safe `oklch`, WCAG AA): Lexical emerald (`152°`), Hybrid cobalt (`250°`), Semantic violet (`305°`), Regex amber (`75°`).
-- **Typography & scale:** 100% offline system stacks — monospace (`ui-monospace, 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace`) for instrument chrome, titles, numeric readouts, keycaps, badges, and search input; clean system sans (`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`) for multi-line PDF snippets so academic prose stays effortlessly scannable.
+- **Typography & scale:** Self-hosted offline variable fonts (`@fontsource-variable/atkinson-hyperlegible-mono` and `@fontsource-variable/atkinson-hyperlegible-next`, zero CDN requests) with system fallbacks — monospace (`'Atkinson Hyperlegible Mono Variable', ui-monospace, ...`) for instrument chrome, titles, numeric readouts, keycaps, badges, and search input; sans (`'Atkinson Hyperlegible Next Variable', system-ui, ...`) for multi-line PDF snippets so academic prose and math/engineering identifiers (`1 / l / I`, `0 / O`) stay effortlessly scannable. Shared type tokens (`--text-xs: 0.75rem`, `--text-sm: 0.8125rem`, `--text-base: 0.875rem`, `--text-md: 0.9375rem`) live in `src/app.css`.
 - **Layout density & control hierarchy:**
   - **Wide desktop (`>= 64rem` / `1024px`):** Top-down, left-to-right control flow inside a `100dvh` 3-row shell (`HeaderBar` / `Main` / `StatusFooter`). Active **Subjects** filter takes prime top-left real estate (`minmax(13.25rem, 15.25rem)`), directly governing **Search** + independently scrollable **Results** on the right. Passive telemetry (`PDFs · pp · chunks`), ONNX model state, upward-opening warning drawers, and keyboard hints live in a single slim bottom panel footer.
   - **Split-screen tiled (`44rem–63.99rem` / `704px–1023px`):** Still locked to `100dvh`; the left rail collapses into a 1-row horizontal scrollable Subjects chip strip between Search and Results so Search & Result rows get 100% of the window width (`@container` adjusts row header wrapping below `36rem`).

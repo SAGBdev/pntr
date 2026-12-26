@@ -73,13 +73,13 @@
 	.subject-item {
 		flex-shrink: 0;
 		min-block-size: 1.875rem;
-		padding-block: 0.25rem;
+		padding-block: var(--space-1);
 		padding-inline: 0.65rem;
 		border: 1px solid transparent;
 		border-radius: var(--radius-pill);
 		background-color: transparent;
 		color: var(--fg-muted);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 500;
 		text-align: start;
 		white-space: nowrap;

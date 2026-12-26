@@ -78,9 +78,9 @@
 	.result-row {
 		--row-accent: var(--border-strong);
 		display: grid;
-		gap: 0.45rem;
-		padding-block: 0.72rem;
-		padding-inline: 0.9rem 1rem;
+		gap: var(--space-2);
+		padding-block: var(--space-3);
+		padding-inline: var(--space-4);
 		border-inline-start: 4px solid transparent;
 		border-block-end: 1px solid var(--border);
 		transition:
@@ -150,14 +150,14 @@
 	}
 
 	.result-file {
-		font-size: 0.875rem;
+		font-size: var(--text-base);
 		font-weight: 600;
 		color: var(--fg);
 		overflow-wrap: anywhere;
 	}
 
 	.result-subject {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		padding-block: 0.08rem;
 		padding-inline: 0.4rem;
@@ -166,7 +166,7 @@
 	}
 
 	.result-page {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		white-space: nowrap;
 	}
@@ -193,7 +193,7 @@
 	}
 
 	.result-snippet {
-		font-size: 0.9rem;
+		font-size: var(--text-md);
 		line-height: 1.5;
 		color: color-mix(in oklch, var(--fg) 88%, var(--fg-muted));
 		max-inline-size: 76ch;

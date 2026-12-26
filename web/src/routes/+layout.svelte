@@ -1,4 +1,6 @@
 <script lang="ts">
+	import '@fontsource-variable/atkinson-hyperlegible-next';
+	import '@fontsource-variable/atkinson-hyperlegible-mono';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';

@@ -29,6 +29,21 @@
 	const folderLabel = $derived(folder?.name || '(selected folder)');
 </script>
 
+{#snippet folderTriggerContent()}
+	<svg class="folder-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+		<path
+			d="M1.75 3.25h4.1l1.4 1.5h7a.75.75 0 0 1 .75.75v6.75a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4a.75.75 0 0 1 .75-.75Z"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.35"
+			stroke-linejoin="round"
+		/>
+	</svg>
+	<span class="folder-name mono">{folderLabel}</span>
+	<span class="folder-sep" aria-hidden="true"></span>
+	<span class="folder-action mono">Change</span>
+{/snippet}
+
 <div class="folder-control">
 	{#if folder}
 		{#if supportsDirectoryPicker}
@@ -38,18 +53,7 @@
 				title={`Current folder: ${folderLabel} — click to change folder`}
 				onclick={onOpenPicker}
 			>
-				<svg class="folder-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-					<path
-						d="M1.75 3.25h4.1l1.4 1.5h7a.75.75 0 0 1 .75.75v6.75a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4a.75.75 0 0 1 .75-.75Z"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.35"
-						stroke-linejoin="round"
-					/>
-				</svg>
-				<span class="folder-name mono">{folderLabel}</span>
-				<span class="folder-sep" aria-hidden="true"></span>
-				<span class="folder-action mono">Change</span>
+				{@render folderTriggerContent()}
 			</button>
 		{:else}
 			<label
@@ -57,18 +61,7 @@
 				class="folder-trigger"
 				title={`Current folder: ${folderLabel} — click to change folder`}
 			>
-				<svg class="folder-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-					<path
-						d="M1.75 3.25h4.1l1.4 1.5h7a.75.75 0 0 1 .75.75v6.75a.75.75 0 0 1-.75.75H1.75a.75.75 0 0 1-.75-.75V4a.75.75 0 0 1 .75-.75Z"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="1.35"
-						stroke-linejoin="round"
-					/>
-				</svg>
-				<span class="folder-name mono">{folderLabel}</span>
-				<span class="folder-sep" aria-hidden="true"></span>
-				<span class="folder-action mono">Change</span>
+				{@render folderTriggerContent()}
 			</label>
 		{/if}
 	{:else if supportsDirectoryPicker}
@@ -132,7 +125,7 @@
 	.folder-trigger {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
+		gap: var(--space-2);
 		min-block-size: 1.95rem;
 		padding-block: 0.2rem;
 		padding-inline: 0.65rem;
@@ -140,7 +133,7 @@
 		border-radius: var(--radius-sm);
 		background-color: var(--surface);
 		color: var(--fg);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		line-height: 1.1;
 		cursor: pointer;
 		max-inline-size: min(26rem, 62vw);

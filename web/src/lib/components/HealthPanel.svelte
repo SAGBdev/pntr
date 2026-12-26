@@ -226,7 +226,7 @@
 	}
 
 	.footer-mismatch {
-		font-size: 0.8125rem;
+		font-size: var(--text-base);
 	}
 
 	.footer-cmd {
@@ -259,7 +259,7 @@
 		display: inline-flex;
 		align-items: baseline;
 		gap: 0.35rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		white-space: nowrap;
 	}
@@ -290,7 +290,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.375rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		white-space: nowrap;
 		min-inline-size: 0;
 	}
@@ -371,10 +371,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3rem;
-		padding-block: 0.14rem;
-		padding-inline: 0.5rem;
+		min-block-size: 1.5rem;
+		padding-block: 0.125rem;
+		padding-inline: var(--space-2);
 		border-radius: var(--radius-pill);
-		font-size: 0.72rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
 		line-height: 1.25;
 		white-space: nowrap;
@@ -418,20 +419,20 @@
 	}
 
 	.popover-title {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
 		color: var(--fg);
 	}
 
 	.drawer-popover h3 {
-		font-size: 0.72rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 	}
 
 	.file-list {
 		display: grid;
-		gap: 0.25rem;
-		font-size: 0.75rem;
+		gap: var(--space-1);
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		max-block-size: 11rem;
 		overflow-y: auto;
@@ -445,7 +446,7 @@
 		display: none;
 		align-items: center;
 		gap: 0.65rem;
-		font-size: 0.72rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		white-space: nowrap;
 	}
@@ -453,7 +454,7 @@
 	.footer-shortcuts li {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: var(--space-1);
 	}
 
 	@media (min-width: 44rem) {

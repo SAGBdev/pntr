@@ -32,7 +32,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import HeaderBar from '#lib/components/HeaderBar.svelte';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
-	import ResultRow from '#lib/components/ResultRow.svelte';
+	import ResultsPanel from '#lib/components/ResultsPanel.svelte';
 	import SearchBar from '#lib/components/SearchBar.svelte';
 	import SubjectFilter from '#lib/components/SubjectFilter.svelte';
 
@@ -826,94 +826,28 @@
 				onClear={clearQuery}
 			/>
 
-			<section class="bento-card results-card area-results" aria-label="Search results">
-				<header class="results-head">
-					<h2>Results</h2>
-					{#if query.trim() !== ''}
-						<output class="results-stats mono tabular" aria-live="polite">
-							<strong>{totalMatches}</strong> match{totalMatches === 1 ? '' : 'es'}
-							{#if hits.length < totalMatches}
-								(top {hits.length})
-							{/if}
-							{#if searchMs !== null}
-								· {searchMs.toFixed(1)} ms
-							{/if}
-							· {activeMode}
-							{#if hitBreakdown}
-								({hitBreakdown})
-							{/if}
-							{#if isPendingSemantic}
-								· waiting for ONNX…
-							{:else if isEmbeddingQuery}
-								· running ONNX…
-							{/if}
-						</output>
-					{:else}
-						<span class="results-stats mono tabular">
-							{#if selectedSubject}
-								<strong>{selectedSubject}</strong> · {scopedPageCount} indexed page{scopedPageCount ===
-								1
-									? ''
-									: 's'}
-							{:else}
-								{loadedIndex.header.stats.page_count} pages indexed
-							{/if}
-						</span>
-					{/if}
-				</header>
-
-				{#if searchError}
-					<p class="alert-banner results-alert" role="alert">{searchError}</p>
-				{/if}
-
-				<div class="results-scroll">
-					{#if query.trim() === ''}
-						<div class="results-idle">
-							<p class="idle-title mono">
-								{#if selectedSubject}
-									Ready to search {selectedSubject}
-									<span class="idle-scope tabular">
-										({scopedPageCount} indexed page{scopedPageCount === 1 ? '' : 's'})
-									</span>
-								{:else}
-									Ready to search {loadedIndex.header.stats.page_count} indexed pages
-								{/if}
-							</p>
-							<p class="idle-hint">
-								Type keywords, <code>"exact phrases"</code>, or <code>/regex/</code> to jump
-								straight to matching pages.
-								{#if semanticAvailable && semanticState === 'warming-up'}
-									Regex and lexical search are ready while the semantic model loads.
-								{/if}
-							</p>
-						</div>
-					{:else if hits.length === 0 && !searchError}
-						<div class="results-idle">
-							<p class="idle-title mono">No matches found.</p>
-							<p class="idle-hint">
-								Try broadening the query, switching mode, or clearing the subject filter.
-							</p>
-						</div>
-					{:else}
-						<ol class="results-list" bind:this={resultsListEl}>
-							{#each displayHits as { hit, matchKind, matchLabel }, index (`${hit.fileIdx}:${hit.pageNum}`)}
-								<li>
-									<ResultRow
-										{hit}
-										{matchKind}
-										{matchLabel}
-										isActive={index === activeHitIndex}
-										canOpen={Object.hasOwn(pdfMap, hit.path)}
-										isCopied={copiedKey === `${hit.fileIdx}:${hit.pageNum}`}
-										onOpen={() => openPdfHit(hit)}
-										onCopy={() => void copyReference(hit)}
-									/>
-								</li>
-							{/each}
-						</ol>
-					{/if}
-				</div>
-			</section>
+			<ResultsPanel
+				{query}
+				{selectedSubject}
+				{scopedPageCount}
+				totalPageCount={loadedIndex.header.stats.page_count}
+				{totalMatches}
+				{displayHits}
+				{activeHitIndex}
+				{searchMs}
+				{activeMode}
+				{hitBreakdown}
+				{searchError}
+				{isPendingSemantic}
+				{isEmbeddingQuery}
+				{semanticAvailable}
+				{semanticState}
+				{pdfMap}
+				{copiedKey}
+				bind:resultsListEl
+				onOpenHit={openPdfHit}
+				onCopyHit={(hit: SearchHit) => void copyReference(hit)}
+			/>
 		{/if}
 	</main>
 
@@ -936,99 +870,3 @@
 		/>
 	{/if}
 </div>
-
-<style>
-	.results-card {
-		display: flex;
-		flex-direction: column;
-		padding: 0;
-		overflow: hidden;
-		min-block-size: 16rem;
-	}
-
-	.results-head {
-		display: flex;
-		flex-shrink: 0;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block: 0.7rem;
-		padding-inline: var(--space-4);
-		border-block-end: 1px solid var(--border);
-		min-block-size: 2.625rem;
-	}
-
-	.results-head h2 {
-		font-size: 0.75rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--fg-muted);
-	}
-
-	.results-stats {
-		font-size: 0.75rem;
-		color: var(--fg-muted);
-		min-block-size: 1.125rem;
-	}
-
-	.results-stats strong {
-		color: var(--fg);
-	}
-
-	.results-alert {
-		flex-shrink: 0;
-		margin: var(--space-3) var(--space-4) 0;
-	}
-
-	.results-scroll {
-		flex: 1 1 0;
-		overflow-y: auto;
-		min-block-size: 0;
-		container-type: inline-size;
-		container-name: results;
-		scrollbar-width: thin;
-		scrollbar-color: var(--border-strong) transparent;
-	}
-
-	.results-list li:last-child :global(.result-row) {
-		border-block-end: 0;
-	}
-
-	.results-idle {
-		display: grid;
-		place-content: center;
-		text-align: center;
-		gap: var(--space-2);
-		padding: var(--space-6) var(--space-4);
-		min-block-size: 100%;
-	}
-
-	.idle-title {
-		font-size: 0.9375rem;
-		font-weight: 600;
-		color: var(--fg);
-	}
-
-	.idle-scope {
-		font-weight: 400;
-		color: var(--fg-muted);
-	}
-
-	.idle-hint {
-		font-size: 0.875rem;
-		color: var(--fg-muted);
-		max-inline-size: 52ch;
-		margin-inline: auto;
-	}
-
-	.idle-hint code {
-		background-color: var(--surface-control);
-		color: var(--fg);
-		padding-block: 0.08em;
-		padding-inline: 0.35em;
-		border-radius: var(--radius-xs);
-		font-size: 0.85em;
-	}
-</style>

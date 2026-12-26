@@ -156,7 +156,7 @@
 	}
 
 	.eyebrow {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		color: var(--accent);
@@ -180,15 +180,6 @@
 		color: var(--fg);
 	}
 
-	.lead code {
-		color: var(--fg);
-		background-color: var(--surface-control);
-		padding-block: 0.08em;
-		padding-inline: 0.35em;
-		border-radius: var(--radius-xs);
-		font-size: 0.875em;
-	}
-
 	.hero-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -203,7 +194,7 @@
 	}
 
 	.cmd-label {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--fg-muted);
 	}
 
@@ -229,13 +220,13 @@
 	}
 
 	.cap-title {
-		font-size: 0.875rem;
+		font-size: var(--text-base);
 		font-weight: 600;
 	}
 
 	.cap-desc {
-		font-size: 0.8125rem;
+		font-size: var(--text-base);
 		color: var(--fg-muted);
-		line-height: 1.45;
+		line-height: 1.5;
 	}
 </style>

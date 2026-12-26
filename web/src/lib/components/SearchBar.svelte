@@ -147,7 +147,8 @@
 	}
 
 	.input-row:focus-within {
-		border-color: var(--accent-border);
+		outline: 2px solid var(--focus-ring);
+		outline-offset: 2px;
 	}
 
 	.search-keycap {
@@ -159,7 +160,7 @@
 		min-inline-size: 0;
 		border: 0;
 		background: transparent;
-		font-size: 0.9375rem;
+		font-size: var(--text-md);
 		color: var(--fg);
 		padding-block: 0.5rem;
 	}
@@ -197,13 +198,13 @@
 	.mode-output {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: var(--space-1);
 		flex-shrink: 0;
 		min-block-size: 1.625rem;
 		padding-block: 0.2rem;
 		padding-inline: 0.6rem;
 		border-radius: var(--radius-sm);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 700;
 		letter-spacing: 0.03em;
 		white-space: nowrap;
@@ -248,13 +249,13 @@
 
 	.seg-btn {
 		min-block-size: 1.875rem;
-		padding-block: 0.25rem;
-		padding-inline: 0.75rem;
+		padding-block: var(--space-1);
+		padding-inline: var(--space-3);
 		border: 0;
 		border-radius: calc(var(--radius-md) - 0.1875rem);
 		background-color: transparent;
 		color: var(--fg-muted);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		font-weight: 600;
 		transition:
 			background-color var(--dur-fast) var(--ease-snappy),
@@ -276,7 +277,7 @@
 	}
 
 	.mode-hint {
-		font-size: 0.8125rem;
+		font-size: var(--text-base);
 		color: var(--fg-muted);
 		min-inline-size: 0;
 	}
