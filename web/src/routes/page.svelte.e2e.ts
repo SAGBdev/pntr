@@ -49,7 +49,7 @@ async function createFolderFixture(options: FixtureOptions = {}): Promise<string
 	const modelId = options.modelId ?? 'multilingual-e5-small';
 	const schemaVersion = options.schemaVersion ?? 1;
 
-	const root = mkdtempSync(join(tmpdir(), 'pointer-e2e-'));
+	const root = mkdtempSync(join(tmpdir(), 'punteria-e2e-'));
 	const folder = join(root, 'uni-notes');
 	mkdirSync(join(folder, 'Fisica'), { recursive: true });
 	mkdirSync(join(folder, 'Algebra'), { recursive: true });
@@ -144,7 +144,7 @@ async function createFolderFixture(options: FixtureOptions = {}): Promise<string
 		};
 
 		const buf = await buildPointerBuffer({ header, payload, scales, vectors });
-		writeFileSync(join(folder, '.pointer'), new Uint8Array(buf));
+		writeFileSync(join(folder, '.punteria'), new Uint8Array(buf));
 	}
 
 	return root;
@@ -153,20 +153,20 @@ async function createFolderFixture(options: FixtureOptions = {}): Promise<string
 test('empty state renders folder picker and uvx command', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.locator('main')).toHaveAttribute('data-state', 'empty');
-	await expect(page.locator('h1')).toHaveText('Pointer');
-	await expect(page.getByText('uvx --from ./indexer pointer index <folder>')).toBeVisible();
+	await expect(page.locator('h1')).toHaveText('Punteria');
+	await expect(page.getByText('uvx --from ./indexer punteria index <folder>')).toBeVisible();
 });
 
-test('missing .pointer state detects PDFs and shows index command', async ({ page }) => {
+test('missing .punteria state detects PDFs and shows index command', async ({ page }) => {
 	const root = await createFolderFixture({ includePointer: false, includeDriftPdf: false });
 	try {
 		await page.goto('/');
 		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
 
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'missing-index');
-		await expect(page.getByRole('heading', { name: 'Missing .pointer index' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Missing .punteria index' })).toBeVisible();
 		await expect(page.getByText('3', { exact: true })).toBeVisible();
-		await expect(page.getByText('uvx --from ./indexer pointer index "uni-notes"')).toBeVisible();
+		await expect(page.getByText('uvx --from ./indexer punteria index "uni-notes"')).toBeVisible();
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

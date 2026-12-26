@@ -1,4 +1,4 @@
-"""pointer CLI package."""
+"""punteria CLI package."""
 
 from .cli import main
 

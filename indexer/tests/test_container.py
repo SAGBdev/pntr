@@ -1,4 +1,4 @@
-"""Tests for .pointer v1 binary container reader/writer."""
+"""Tests for .punteria v1 binary container reader/writer."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from indexer.container import (
+from punteria.container import (
     CONTAINER_VERSION,
     FLAG_PAYLOAD_GZIP,
     FLAG_VECTORS_PRESENT,
@@ -19,7 +19,7 @@ from indexer.container import (
     serialize_pointer,
     write_pointer_atomic,
 )
-from indexer.models import get_model
+from punteria.models import get_model
 
 
 @pytest.mark.parametrize("pad_chars", [0, 1, 2, 3, 4])
@@ -59,10 +59,10 @@ def test_container_roundtrip_and_alignment(tmp_path: Path, pad_chars: int) -> No
     assert raw[unpadded_end:vectors_offset] == b"\x00" * (vectors_offset - unpadded_end)
     assert vectors_offset + vectors_len == len(raw)
 
-    target = tmp_path / ".pointer"
+    target = tmp_path / ".punteria"
     written = write_pointer_atomic(target, header, payload, scales, vectors)
     assert written == len(raw)
-    assert not list(tmp_path.glob(".pointer.tmp.*"))
+    assert not list(tmp_path.glob(".punteria.tmp.*"))
 
     parsed = read_pointer(target)
     assert parsed.header["schema_version"] == 1
@@ -92,33 +92,33 @@ def test_container_validation_errors(tmp_path: Path) -> None:
         np.empty((0, model.dims), dtype=np.int8),
     )
 
-    bad_magic = tmp_path / "bad_magic.pointer"
+    bad_magic = tmp_path / "bad_magic.punteria"
     bad_magic.write_bytes(b"NOPE" + raw[4:])
     with pytest.raises(ValueError, match="magic"):
         read_pointer(bad_magic)
 
-    truncated = tmp_path / "truncated.pointer"
+    truncated = tmp_path / "truncated.punteria"
     truncated.write_bytes(raw[:-1])
     with pytest.raises(ValueError, match="truncated"):
         read_pointer(truncated)
 
     # Extra trailing byte triggers total size mismatch check.
-    oversized = tmp_path / "oversized.pointer"
+    oversized = tmp_path / "oversized.punteria"
     oversized.write_bytes(raw + b"\x00")
     with pytest.raises(ValueError, match="size mismatch"):
         read_pointer(oversized)
 
-    too_short = tmp_path / "short.pointer"
+    too_short = tmp_path / "short.punteria"
     too_short.write_bytes(b"PNTR")
     with pytest.raises(ValueError, match="too short"):
         read_pointer(too_short)
 
-    bad_ver = tmp_path / "bad_ver.pointer"
+    bad_ver = tmp_path / "bad_ver.punteria"
     bad_ver.write_bytes(raw[:4] + struct.pack("<H", 99) + raw[6:])
     with pytest.raises(ValueError, match="container_version"):
         read_pointer(bad_ver)
 
-    bad_schema = tmp_path / "bad_schema.pointer"
+    bad_schema = tmp_path / "bad_schema.punteria"
     bad_header = dict(header, schema_version=2)
     bad_schema.write_bytes(
         serialize_pointer(

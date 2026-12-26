@@ -30,7 +30,7 @@ class ModelSpec:
 
 def load_registry() -> dict[str, Any]:
     """Load the bundled models.json registry."""
-    raw = importlib.resources.files("indexer").joinpath("models.json").read_text(encoding="utf-8")
+    raw = importlib.resources.files("punteria").joinpath("models.json").read_text(encoding="utf-8")
     data: dict[str, Any] = json.loads(raw)
     return data
 

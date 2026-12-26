@@ -1,4 +1,4 @@
-"""Command-line interface for pointer indexing."""
+"""Command-line interface for punteria indexing."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _load_reusable_index(pointer_path: Path, model: ModelSpec) -> _ReusableIndex
     try:
         existing: PointerData = read_pointer(pointer_path)
     except Exception as exc:
-        print(f"Existing .pointer ignored ({exc}); rebuilding index.", file=sys.stderr)
+        print(f"Existing .punteria ignored ({exc}); rebuilding index.", file=sys.stderr)
         return None
 
     existing_model = existing.header.get("model", {})
@@ -75,7 +75,7 @@ def _load_reusable_index(pointer_path: Path, model: ModelSpec) -> _ReusableIndex
         or existing_model.get("dtype") != model.dtype
     ):
         print(
-            "Existing .pointer uses a different model configuration; rebuilding index.",
+            "Existing .punteria uses a different model configuration; rebuilding index.",
             file=sys.stderr,
         )
         return None
@@ -118,7 +118,7 @@ def index_directory(
     batch_size: int = 32,
     embedder_factory: Callable[[ModelSpec], EmbedderProtocol] | None = None,
 ) -> IndexSummary:
-    """Index all PDFs under root and atomically write root/.pointer."""
+    """Index all PDFs under root and atomically write root/.punteria."""
     t0 = time.perf_counter()
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
@@ -126,7 +126,7 @@ def index_directory(
         raise ValueError("batch_size must be positive")
 
     model = get_model(model_id)
-    pointer_path = root / ".pointer"
+    pointer_path = root / ".punteria"
     reusable = None if force else _load_reusable_index(pointer_path, model)
 
     discovered = discover_pdfs(root)
@@ -280,20 +280,20 @@ def _format_bytes(num_bytes: int) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="pointer",
-        description="Build portable .pointer search indexes for PDF folders.",
+        prog="punteria",
+        description="Build portable .punteria search indexes for PDF folders.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     index_parser = subparsers.add_parser(
         "index",
-        help="Scan a folder of PDFs and write a .pointer index at its root.",
+        help="Scan a folder of PDFs and write a .punteria index at its root.",
     )
     index_parser.add_argument("dir", type=Path, help="Target directory containing PDFs")
     index_parser.add_argument(
         "--force",
         action="store_true",
-        help="Ignore any existing .pointer and rebuild from scratch",
+        help="Ignore any existing .punteria and rebuild from scratch",
     )
     index_parser.add_argument(
         "--model",
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
 
         print(
-            f"Indexed {args.dir.resolve() / '.pointer'} in {summary.elapsed_seconds:.2f}s | "
+            f"Indexed {args.dir.resolve() / '.punteria'} in {summary.elapsed_seconds:.2f}s | "
             f"files={summary.total_files} (reused={summary.reused_files}, indexed={summary.indexed_files}, "
             f"scanned={summary.scanned_files}, partial_scanned={summary.partial_scanned_files}, "
             f"errors={summary.error_files}) | "

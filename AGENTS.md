@@ -2,7 +2,7 @@
 
 ## Project Context
 
-- Read root [SPEC.md](SPEC.md) for overall architecture, `.pointer` v1 binary format, model parity rules, and release roadmap.
+- Read root [SPEC.md](SPEC.md) for overall architecture, `.punteria` v1 binary format, model parity rules, and release roadmap.
 
 ## Frontend Work
 

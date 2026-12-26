@@ -44,8 +44,8 @@
 		showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandle>;
 	}
 
-	const THEME_STORAGE_KEY = 'pointer-theme';
-	const INDEX_COMMAND = 'uvx --from ./indexer pointer index <folder>';
+	const THEME_STORAGE_KEY = 'punteria-theme';
+	const INDEX_COMMAND = 'uvx --from ./indexer punteria index <folder>';
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/';
 	const DEFAULT_SEARCH_LIMIT = 50;
 	const SEMANTIC_CANDIDATE_LIMIT = 25;
@@ -186,7 +186,7 @@
 	});
 
 	const indexCommand = $derived(
-		folder?.name ? `uvx --from ./indexer pointer index "${folder.name}"` : INDEX_COMMAND
+		folder?.name ? `uvx --from ./indexer punteria index "${folder.name}"` : INDEX_COMMAND
 	);
 
 	const displayHits = $derived(

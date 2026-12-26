@@ -94,7 +94,7 @@
 		<label
 			for="folder-input"
 			class="btn btn-accent btn-sm"
-			title="Choose a folder containing PDFs and a .pointer index"
+			title="Choose a folder containing PDFs and a .punteria index"
 		>
 			Choose folder
 		</label>

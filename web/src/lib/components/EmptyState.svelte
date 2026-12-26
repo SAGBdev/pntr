@@ -47,9 +47,9 @@
 
 	const heading = $derived.by(() => {
 		if (viewState === 'empty') return 'No folder loaded';
-		if (viewState === 'missing-index') return 'Missing .pointer index';
+		if (viewState === 'missing-index') return 'Missing .punteria index';
 		if (viewState === 'schema-mismatch') return 'Incompatible index version';
-		return 'Could not read .pointer index';
+		return 'Could not read .punteria index';
 	});
 </script>
 
@@ -61,7 +61,7 @@
 		{#if viewState === 'empty'}
 			<p class="lead">
 				Point this reader at a university subject folder containing PDFs and a
-				<code>.pointer</code> index. Everything runs locally in your browser.
+				<code>.punteria</code> index. Everything runs locally in your browser.
 			</p>
 			<div class="hero-actions">
 				{#if supportsDirectoryPicker}
@@ -90,7 +90,7 @@
 			<p class="lead">
 				Folder <strong>{folder.name || '(selected folder)'}</strong> contains
 				<strong>{folder.pdfs.length}</strong> PDF file{folder.pdfs.length === 1 ? '' : 's'}, but no
-				<code>.pointer</code> file was found at its root.
+				<code>.punteria</code> file was found at its root.
 			</p>
 		{:else}
 			<p class="lead">{reason}</p>

@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from indexer.models import ModelSpec, get_default_model_id, get_model, load_registry
+from punteria.models import ModelSpec, get_default_model_id, get_model, load_registry
 
 
 def test_bundled_models_json_matches_shared() -> None:
     repo_root = Path(__file__).resolve().parents[2]
-    bundled = repo_root / "indexer" / "src" / "indexer" / "models.json"
+    bundled = repo_root / "indexer" / "src" / "punteria" / "models.json"
     shared = repo_root / "shared" / "models.json"
     assert bundled.read_bytes() == shared.read_bytes()
 

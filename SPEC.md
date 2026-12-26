@@ -1,6 +1,6 @@
-# SPEC: university-pointer-experiment
+# SPEC: punteria
 
-> Reference: [Issue #1](https://github.com/SAGBdev/university-pointer-experiment/issues/1)
+> Reference: [Issue #1](https://github.com/SAGBdev/punteria/issues/1)
 
 ## 1. Overview & Goal
 A fast, dependable, local-first search utility for university subject folders. Point it at a directory of PDFs, search naturally (regex, lexical, or semantic), get the exact file, page, and matched line, and jump straight to that page.
@@ -12,8 +12,8 @@ A fast, dependable, local-first search utility for university subject folders. P
 ## 2. Scope & Non-Goals
 
 ### In Scope (v1)
-* **Offline CLI Indexer (`uvx`):** Extracts PDF text, computes quantized embeddings, and writes a single portable `.pointer` file inside the target directory.
-* **Static Web Reader (Svelte):** Runs 100% client-side with zero backend required for daily searching. Reads `.pointer` and the folder's PDFs in read-only mode.
+* **Offline CLI Indexer (`uvx`):** Extracts PDF text, computes quantized embeddings, and writes a single portable `.punteria` file inside the target directory.
+* **Static Web Reader (Svelte):** Runs 100% client-side with zero backend required for daily searching. Reads `.punteria` and the folder's PDFs in read-only mode.
 * **Natural Search Routing:** Auto-detects regex, lexical, or hybrid/semantic intent with a visible, manually overridable mode pill.
 * **Cross-OS Portability:** Works identically on Windows and Linux over synced or copied folders.
 * **Explicit Health & Drift Signals:** Surfaces unindexed/modified PDFs, scanned/image-only PDFs, and version mismatches clearly in the UI.
@@ -22,7 +22,7 @@ A fast, dependable, local-first search utility for university subject folders. P
 * No conversational/RAG chat interface or LLM summarization.
 * No custom PDF rendering engine (opens hits in the browser's built-in viewer at `#page=N`).
 * No native installers (`.exe`, `.msi`, `.AppImage`, Tauri, Electron).
-* No BYOK, Ollama, or remote/OpenAI-compatible embedding endpoints (keeps `.pointer` indexes 100% offline-portable and avoids browser CORS/Private Network Access friction).
+* No BYOK, Ollama, or remote/OpenAI-compatible embedding endpoints (keeps `.punteria` indexes 100% offline-portable and avoids browser CORS/Private Network Access friction).
 * No OCR for scanned PDFs (detect and report them instead of silently failing).
 * No background file-watching daemon.
 * No cross-folder or full-hard-drive indexing (scoped to a single subject/university directory at a time).
@@ -33,10 +33,10 @@ A fast, dependable, local-first search utility for university subject folders. P
 
 ```text
 [When adding/updating PDFs]
-  PDF Folder ──▶ Python CLI Indexer (uvx) ──▶ writes .pointer into folder
+  PDF Folder ──▶ Python CLI Indexer (uvx) ──▶ writes .punteria into folder
 
 [Daily searching — zero server]
-  PDF Folder + .pointer ──▶ Static Svelte App (Browser, Read-Only)
+  PDF Folder + .punteria ──▶ Static Svelte App (Browser, Read-Only)
                               ├── Regex / Lexical (JS/WASM, instant)
                               ├── Semantic query embedding (Web Worker ONNX)
                               └── Click hit ──▶ new tab: blob:...#page=N
@@ -52,13 +52,13 @@ A fast, dependable, local-first search utility for university subject folders. P
 
 ## 4. Functional Requirements
 
-### 4.1 CLI Indexer (`pointer index <dir>`)
-* Recursively scans `<dir>` for `.pdf` files, ignoring hidden directories and `.pointer`.
+### 4.1 CLI Indexer (`punteria index <dir>`)
+* Recursively scans `<dir>` for `.pdf` files, ignoring hidden directories and `.punteria`.
 * Extracts text page-by-page (via `PyMuPDF` or `pypdfium2`—see Licensing note in Section 6), preserving reading order.
 * Detects pages/files with zero extractable text and marks them as `scanned` in the index metadata.
 * Splits page text into overlapping chunks (with page number + line/snippet offsets) for semantic indexing while retaining clean page text for regex and lexical search.
-* Computes embeddings with a pinned ONNX model from `shared/models.json` and writes `.pointer` atomically (write to temp file, then rename) to prevent corruption.
-* Incremental re-indexing: skips unchanged files by comparing `(file_size, fast_hash)` against the existing `.pointer`.
+* Computes embeddings with a pinned ONNX model from `shared/models.json` and writes `.punteria` atomically (write to temp file, then rename) to prevent corruption.
+* Incremental re-indexing: skips unchanged files by comparing `(file_size, fast_hash)` against the existing `.punteria`.
 
 ### 4.2 Static Web Reader (Svelte 5)
 * **UI Structure (`v0.1.0` → pre-styling):** Semantic HTML5 (`<main data-state="...">`, `<search>`, `<fieldset>`, `<output>`, `<progress>`, `<details>`, `<ol>`, `<mark>`) with minimal utility styles for active toggle state and match-type badges so search, health signals, and keyboard shortcuts can be verified before the full visual styling pass:
@@ -70,7 +70,7 @@ A fast, dependable, local-first search utility for university subject folders. P
 * **Styling Pass (`v0.2.0`):** Compact bento grid layout (inspired by `oklch.com` utility density) layered onto the existing semantic markup.
 * **Core UI States:**
   1. **No Folder Loaded:** Folder picker + 1-line `uvx` command for first-time indexing.
-  2. **Missing `.pointer`:** PDFs found, no index yet → copyable `uvx pointer index` command.
+  2. **Missing `.punteria`:** PDFs found, no index yet → copyable `uvx punteria index` command.
   3. **Loaded + Warming Up:** Regex and lexical live immediately; semantic cell shows Web Worker model load progress.
   4. **Loaded + Warnings:** Healthy search + compact drift and scanned-PDF badges.
   5. **Version / Model Mismatch:** Schema mismatch blocks cleanly; model mismatch keeps regex + lexical live and dims semantic mode.
@@ -81,11 +81,11 @@ A fast, dependable, local-first search utility for university subject folders. P
 
 ---
 
-## 5. Data Model & Versioning (`.pointer` & `shared/models.json`)
+## 5. Data Model & Versioning (`.punteria` & `shared/models.json`)
 
-`.pointer` is a single canonical, self-contained binary file stored at the root of the indexed folder (never versioned by filename, avoiding stale orphan indexes when models change).
+`.punteria` is a single canonical, self-contained binary file stored at the root of the indexed folder (never versioned by filename, avoiding stale orphan indexes when models change).
 
-### 5.1 `.pointer` Binary Container Layout
+### 5.1 `.punteria` Binary Container Layout
 All multi-byte integers and floats are **little-endian** (`<` in Python `struct`, `littleEndian = true` in JS `DataView`).
 
 | Offset | Size | Type | Field | Purpose |
@@ -171,7 +171,7 @@ Total size: `chunk_count * 4 + chunk_count * dims` bytes.
 ---
 
 ### 5.2 Curated Model Registry (`shared/models.json`)
-Single source of truth imported by `web/` (TypeScript) and bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheel builds (enforced byte-equal in `indexer/tests/test_models.py`) so weights, tokenization prefixes, and pooling never drift.
+Single source of truth imported by `web/` (TypeScript) and bundled into `indexer/src/punteria/models.json` for standalone `uvx` wheel builds (enforced byte-equal in `indexer/tests/test_models.py`) so weights, tokenization prefixes, and pooling never drift.
 
 ```json
 {
@@ -207,7 +207,7 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 ### 5.3 Cross-OS, Sync Safety & Graceful Degradation
 * **Paths:** Always stored relative to the index root using POSIX forward slashes (e.g., `Fisica/unidad-2.pdf`). Never store drive letters or absolute paths.
 * **Change Detection:** Use `(file_size, fast_hash)` where `fast_hash` is the lowercase hex SHA-256 of the entire file when `size <= 128 KiB` (`131072` B), or the first `64 KiB` (`65536` B) concatenated with the last `64 KiB` otherwise—avoiding false re-indexes from Windows/Linux `mtime` drift while staying identical across Python and the browser's `File.slice()`.
-* **Ignored Files:** Hidden directories/files (any path segment starting with `.`, except root `.pointer` when reading) and `desktop.ini` are ignored; `.pdf` matching is case-insensitive.
+* **Ignored Files:** Hidden directories/files (any path segment starting with `.`, except root `.punteria` when reading) and `desktop.ini` are ignored; `.pdf` matching is case-insensitive.
 * **Single File:** No sidecar `-wal`/`-shm` files so folder syncing between Windows and Linux cannot corrupt the index.
 * **`schema_version` / `container_version` mismatch:** Block loading and display a single status card with the copyable re-index command.
 * **`model.id` mismatch (not in `shared/models.json`, compatible schema):** Keep **regex and lexical search 100% active**; disable semantic mode with a visible badge prompting a re-index.
@@ -224,7 +224,7 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
   * PDF extractor choice: `PyMuPDF` is **AGPLv3**; `pypdfium2` is **Apache-2.0 / BSD** if keeping the entire repo permissively licensed is preferred.
 * **Repo Structure:**
   ```text
-  university-pointer-experiment/
+  punteria/
   ├── SPEC.md
   ├── shared/
   │   └── models.json          # Single source of truth for SUPPORTED_MODELS
@@ -239,8 +239,8 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 ---
 
 ## 7. Acceptance Criteria (v1 MVP)
-1. Running `uvx --from ./indexer pointer index <folder>` on both Windows and Linux produces a valid `.pointer` file matching Section 5.1 with relative POSIX paths.
-2. Opening the static Svelte app and selecting `<folder>` parses `.pointer` zero-copy, flags any scanned or unindexed PDFs, and enables regex + lexical search immediately.
+1. Running `uvx --from ./indexer punteria index <folder>` on both Windows and Linux produces a valid `.punteria` file matching Section 5.1 with relative POSIX paths.
+2. Opening the static Svelte app and selecting `<folder>` parses `.punteria` zero-copy, flags any scanned or unindexed PDFs, and enables regex + lexical search immediately.
 3. Semantic/hybrid search loads the ONNX model in a Web Worker, passes the Python-vs-JS parity check (`> 0.999`), and returns ranked results in under 500ms.
 4. Clicking a result opens the PDF in a new browser tab jumped to `#page=N`.
 5. Changing `header.model.id` to an unsupported model disables semantic mode gracefully while keeping regex and lexical search working.
@@ -248,7 +248,7 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 ---
 
 ## 8. Open Questions & Decisions Before Coding
-- [x] **`.pointer` Binary Container:** Custom 24-byte little-endian preamble (`PNTR`) + uncompressed JSON header + gzipped JSON payload + 4-byte aligned per-vector symmetric `int8` vectors block.
+- [x] **`.punteria` Binary Container:** Custom 24-byte little-endian preamble (`PNTR`) + uncompressed JSON header + gzipped JSON payload + 4-byte aligned per-vector symmetric `int8` vectors block.
 - [x] **Embedding Runtime & Model:** ONNX (`Xenova/multilingual-e5-small`, MIT) chosen over Model2Vec/GGUF/Candle for cross-runtime parity and transformer semantic quality.
 - [x] **Run ONNX Parity Verification:** Verified locally via `uv run fixtures/parity_py.py && node fixtures/parity_js.mjs` on 8 Spanish/English academic strings using `Xenova/multilingual-e5-small` (`onnx/model_quantized.onnx`). Result: `min float32 cosine = 1.000000` (single-item, > 0.999), `min int8 dot score = 0.999470` (per-vector symmetric `int8`), cached JS model load `1002.7 ms`, warm single-query latency `5.63 ms` (Python) / `6.08 ms` (JS Node, < 500 ms). Note: `DynamicQuantizeLinear` shows ~0.003–0.005 cosine drift when short and long sequences share a padded batch; indexer should bucket chunks by length when batching.
 - [x] **PDF Extractor License Choice:** `PyMuPDF` (`pymupdf`, AGPLv3) selected for strong academic PDF text extraction quality.

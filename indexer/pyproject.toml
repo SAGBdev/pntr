@@ -1,7 +1,7 @@
 [project]
-name = "indexer"
+name = "punteria"
 version = "0.1.0"
-description = "Local-first PDF indexer CLI producing portable .pointer indexes"
+description = "Local-first PDF indexer CLI producing portable .punteria indexes"
 readme = "README.md"
 authors = [
     { name = "Santiago Gonzalez", email = "santiagogonzalezbogado@gmail.com" }
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-pointer = "indexer:main"
+punteria = "punteria:main"
 
 [dependency-groups]
 dev = [

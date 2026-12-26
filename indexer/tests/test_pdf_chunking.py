@@ -9,9 +9,9 @@ import numpy as np
 import pymupdf
 import pytest
 
-from indexer.chunking import chunk_page
-from indexer.embedder import quantize_symmetric_int8
-from indexer.pdf import (
+from punteria.chunking import chunk_page
+from punteria.embedder import quantize_symmetric_int8
+from punteria.pdf import (
     FAST_HASH_EDGE_BYTES,
     FAST_HASH_FULL_LIMIT,
     compute_fast_hash,
@@ -49,7 +49,7 @@ def test_discover_pdfs_filters_and_sorts_posix(tmp_path: Path) -> None:
     _write_text_pdf(tmp_path / "sub" / "nested" / "a.pdf", ["a"])
     _write_text_pdf(tmp_path / ".hidden_dir" / "skip.pdf", ["skip"])
     _write_text_pdf(tmp_path / "sub" / ".hidden.pdf", ["skip"])
-    (tmp_path / ".pointer").write_bytes(b"index")
+    (tmp_path / ".punteria").write_bytes(b"index")
     (tmp_path / "desktop.ini").write_text("[.ShellClassInfo]", encoding="utf-8")
     (tmp_path / "notes.txt").write_text("not a pdf", encoding="utf-8")
 

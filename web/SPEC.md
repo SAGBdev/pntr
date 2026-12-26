@@ -1,6 +1,6 @@
-# Frontend SPEC: `web/` (Pointer Static Reader)
+# Frontend SPEC: `web/` (Punteria Static Reader)
 
-> Companion to root [SPEC.md](../SPEC.md). This document defines both the **Frontend UI & Styling Standards** and the **Pointer-specific technical architecture, state contracts, and keyboard/accessibility behavior** for the Svelte 5 static web reader.
+> Companion to root [SPEC.md](../SPEC.md). This document defines both the **Frontend UI & Styling Standards** and the **Punteria-specific technical architecture, state contracts, and keyboard/accessibility behavior** for the Svelte 5 static web reader.
 
 ---
 
@@ -71,14 +71,14 @@
 
 ---
 
-## Pointer Frontend Technical Architecture
+## Punteria Frontend Technical Architecture
 
 ### 8. Stack & Build Constraints
 
 - **Framework:** Svelte 5 (runes mode enforced for project code via [vite.config.ts](vite.config.ts)) + SvelteKit (`@sveltejs/adapter-static`, 100% static prerendered SPA).
 - **100% Offline After First Visit:** Zero external CDN fonts or scripts; everything runs locally once static assets and the ONNX model are cached.
 - **Zero Extra UI/CSS Dependencies:** Native CSS with `@layer`, `oklch`, `light-dark()`, and `color-mix(in oklch, ...)` in `src/app.css` + scoped Svelte styles.
-- **Subpath Hosting Ready (GitHub Pages):** Static assets, icons, and Web Worker URLs (`new URL(..., import.meta.url)`) must work both at `/` and under a repository subpath (`/university-pointer-experiment/`).
+- **Subpath Hosting Ready (GitHub Pages):** Static assets, icons, and Web Worker URLs (`new URL(..., import.meta.url)`) must work both at `/` and under a repository subpath (`/punteria/`).
 - **No Custom PDF Viewer:** Hits open in the browser's built-in PDF viewer via `blob:` URLs with `#page=N&view=FitH[,<approxTop>]`.
 
 ### 9. Module & Component Structure
@@ -103,7 +103,7 @@ web/src/
     │   └── ResultRow.svelte        # Match badge, metadata (file/subject/page/area), XSS-safe snippet, Open/Copy actions + @container layout
     ├── folder.ts                   # Directory walk, fast hash, drift detection, Blob URL & FitH fragment builder
     ├── folder-store.ts             # IndexedDB FileSystemDirectoryHandle persistence (Chromium only)
-    ├── pointer.ts                  # Zero-copy .pointer v1 binary parser
+    ├── pointer.ts                  # Zero-copy .punteria v1 binary parser
     ├── search/                     # bm25.ts, regex.ts, vector.ts, hybrid.ts, router.ts, snippet.ts, types.ts
     └── worker/                     # embed-client.ts, embed.worker.ts (WASM SIMD for q8, WebGPU for fp16/fp32)
 ```

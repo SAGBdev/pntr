@@ -1,8 +1,8 @@
-# university-pointer-experiment
+# punteria
 
 Fast, local-first search for university subject PDF folders. Point it at a folder, search by keyword, exact phrase, regex, or meaning, and jump straight to the matching page (`#page=N`) in your browser's built-in PDF viewer.
 
-See [SPEC.md](SPEC.md) for the full design and `.pointer` v1 binary format.
+See [SPEC.md](SPEC.md) for the full design and `.punteria` v1 binary format.
 
 > **v0.1.0 Note:** The Svelte 5 web reader ships intentionally **unstyled** (semantic HTML5 only) so you can test every workflow before the styling pass.
 
@@ -12,21 +12,21 @@ See [SPEC.md](SPEC.md) for the full design and `.pointer` v1 binary format.
 
 Nothing runs continuously in the background. The project is split into **two separate pieces**:
 
-1. **The Indexer (`indexer/`, one-shot Python CLI):** You run it once when you add or change PDFs. It extracts text from every PDF in a folder, computes quantized semantic embeddings, writes a single `.pointer` file at the root of that folder, and **exits**.
-2. **The Web Reader (`web/`, static Svelte 5 app):** Runs 100% in your browser. It reads `.pointer` and your PDFs in read-only mode — no API, no database, no server required for daily searching.
+1. **The Indexer (`indexer/`, one-shot Python CLI):** You run it once when you add or change PDFs. It extracts text from every PDF in a folder, computes quantized semantic embeddings, writes a single `.punteria` file at the root of that folder, and **exits**.
+2. **The Web Reader (`web/`, static Svelte 5 app):** Runs 100% in your browser. It reads `.punteria` and your PDFs in read-only mode — no API, no database, no server required for daily searching.
 
 ```text
 [Only when adding or changing PDFs]
-  Your PDF folder ──▶ pointer index <folder> ──▶ writes .pointer inside folder (then exits)
+  Your PDF folder ──▶ punteria index <folder> ──▶ writes .punteria inside folder (then exits)
 
 [Daily searching — zero backend]
-  Your PDF folder + .pointer ──▶ Browser (pnpm dev or GitHub Pages)
+  Your PDF folder + .punteria ──▶ Browser (pnpm dev or GitHub Pages)
                                    ├── Regex & BM25 lexical search (instant)
                                    ├── Semantic query embedding (Web Worker ONNX)
                                    └── Click "Open PDF" ──▶ new tab at blob:...#page=N
 ```
 
-Because `.pointer` is a single self-contained file with relative POSIX paths, you can copy or sync the folder between Linux and Windows and searching keeps working without re-indexing.
+Because `.punteria` is a single self-contained file with relative POSIX paths, you can copy or sync the folder between Linux and Windows and searching keeps working without re-indexing.
 
 ---
 
@@ -38,10 +38,10 @@ Because `.pointer` is a single self-contained file with relative POSIX paths, yo
 
 ```bash
 # Example: index your local test folder
-uvx --from ./indexer pointer index fixtures/pdfs
+uvx --from ./indexer punteria index fixtures/pdfs
 ```
 
-> If you already ran the indexer on `fixtures/pdfs`, `fixtures/pdfs/.pointer` is already there — re-running finishes in milliseconds and skips unchanged files.
+> If you already ran the indexer on `fixtures/pdfs`, `fixtures/pdfs/.punteria` is already there — re-running finishes in milliseconds and skips unchanged files.
 
 On the first run, the indexer downloads `Xenova/multilingual-e5-small` (~118 MB) into your Hugging Face cache (`~/.cache/huggingface/hub/`). Subsequent runs are fully offline.
 
@@ -57,7 +57,7 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 
 ### 3. Pick the folder and search
 
-1. Click **Open folder** (Chromium) or **Choose folder** (Firefox/Safari fallback) and select `fixtures/pdfs` (or any folder containing a `.pointer` file).
+1. Click **Open folder** (Chromium) or **Choose folder** (Firefox/Safari fallback) and select `fixtures/pdfs` (or any folder containing a `.punteria` file).
 2. Try different queries — the mode pill updates automatically, and you can override it anytime:
    - **Lexical (accents folded automatically):** `hiperbola` (matches `hipérbola`)
    - **Exact phrase:** `"producto escalar"`
@@ -74,7 +74,7 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 - **Drift warning:** If you add, edit, or delete PDFs inside the folder later, the reader flags them immediately while keeping search working on already-indexed files. Just re-run the indexer:
 
   ```bash
-  uvx --from ./indexer pointer index /path/to/your/folder
+  uvx --from ./indexer punteria index /path/to/your/folder
   ```
 
   Unchanged PDFs are skipped via `(file_size, fast_hash)` (full SHA-256 up to 128 KiB, else first 64 KiB + last 64 KiB), so updates take a fraction of a second.
@@ -82,10 +82,10 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 ### CLI Options
 
 ```text
-pointer index <dir> [--force] [--model <id>] [--batch-size <n>]
+punteria index <dir> [--force] [--model <id>] [--batch-size <n>]
 ```
 
-- `--force`: rebuild `.pointer` from scratch instead of reusing unchanged files.
+- `--force`: rebuild `.punteria` from scratch instead of reusing unchanged files.
 - `--model <id>`: choose a model ID from `shared/models.json` (default: `multilingual-e5-small`).
 - `--batch-size <n>`: embedding batch size (default: `32`).
 
@@ -124,7 +124,7 @@ pnpm --dir web exec playwright test
 
 - `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
 - `indexer/` — one-shot Python CLI indexer (`PyMuPDF`, `onnxruntime`, `tokenizers>=1.0`, `numpy`, `huggingface-hub`).
-- `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.pointer` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
+- `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.punteria` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
 - `fixtures/` — Python-vs-JS ONNX parity scripts (`fixtures/pdfs/` is gitignored for local PDFs).
 
 ## Licensing

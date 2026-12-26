@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<title>Pointer — Local PDF Search</title>
+	<title>Punteria — Local PDF Search</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 

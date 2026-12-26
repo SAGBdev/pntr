@@ -34,9 +34,9 @@ describe('path helpers', () => {
 		expect(normalizePosixPath('//./Algebra/tp1.pdf')).toBe('Algebra/tp1.pdf');
 	});
 
-	it('ignores hidden files, hidden dirs, and desktop.ini except root .pointer', () => {
-		expect(isHiddenOrIgnored('.pointer')).toBe(false);
-		expect(isHiddenOrIgnored('Fisica/.pointer')).toBe(true);
+	it('ignores hidden files, hidden dirs, and desktop.ini except root .punteria', () => {
+		expect(isHiddenOrIgnored('.punteria')).toBe(false);
+		expect(isHiddenOrIgnored('Fisica/.punteria')).toBe(true);
 		expect(isHiddenOrIgnored('.git/config.pdf')).toBe(true);
 		expect(isHiddenOrIgnored('Fisica/.hidden.pdf')).toBe(true);
 		expect(isHiddenOrIgnored('Fisica/desktop.ini')).toBe(true);
@@ -46,11 +46,11 @@ describe('path helpers', () => {
 });
 
 describe('loadFromFileList', () => {
-	it('strips root prefix, keeps .pointer and sorted PDFs, and skips hidden/desktop.ini', () => {
+	it('strips root prefix, keeps .punteria and sorted PDFs, and skips hidden/desktop.ini', () => {
 		const files = [
 			makeFile('b.pdf', 'pdf-b', 'Uni/Fisica/b.pdf'),
 			makeFile('a.PDF', 'pdf-a', 'Uni/Algebra/a.PDF'),
-			makeFile('.pointer', 'ptr', 'Uni/.pointer'),
+			makeFile('.punteria', 'ptr', 'Uni/.punteria'),
 			makeFile('desktop.ini', 'ini', 'Uni/Fisica/desktop.ini'),
 			makeFile('.secret.pdf', 'sec', 'Uni/Fisica/.secret.pdf'),
 			makeFile('ignored.pdf', 'hid', 'Uni/.git/ignored.pdf'),
@@ -60,7 +60,7 @@ describe('loadFromFileList', () => {
 
 		const loaded = loadFromFileList(files);
 		expect(loaded.name).toBe('Uni');
-		expect(loaded.pointerFile?.name).toBe('.pointer');
+		expect(loaded.pointerFile?.name).toBe('.punteria');
 		expect(loaded.pdfs.map((p) => p.path)).toEqual(['Algebra/a.PDF', 'Fisica/b.pdf', 'root.pdf']);
 	});
 });

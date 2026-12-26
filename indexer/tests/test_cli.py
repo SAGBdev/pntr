@@ -1,4 +1,4 @@
-"""End-to-end tests for pointer CLI and incremental indexing."""
+"""End-to-end tests for punteria CLI and incremental indexing."""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ import numpy as np
 import pymupdf
 import pytest
 
-from indexer import cli
-from indexer.container import build_header, read_pointer, write_pointer_atomic
-from indexer.models import ModelSpec, get_model
+from punteria import cli
+from punteria.container import build_header, read_pointer, write_pointer_atomic
+from punteria.models import ModelSpec, get_model
 
 
 def _make_pdf(path: Path, pages: list[str]) -> None:
@@ -89,7 +89,7 @@ def test_cli_full_and_incremental_lifecycle(tmp_path: Path) -> None:
     assert len(created_embedders) == 1
     assert len(created_embedders[0].embedded_texts) == 2
 
-    data1 = read_pointer(folder / ".pointer")
+    data1 = read_pointer(folder / ".punteria")
     paths1 = [f["path"] for f in data1.payload["files"]]
     assert paths1 == [
         "algebra/unidad1.pdf",
@@ -125,7 +125,7 @@ def test_cli_full_and_incremental_lifecycle(tmp_path: Path) -> None:
     assert len(created_embedders) == 1
     assert len(created_embedders[0].embedded_texts) == 1
 
-    data3 = read_pointer(folder / ".pointer")
+    data3 = read_pointer(folder / ".punteria")
     assert [f["path"] for f in data3.payload["files"]] == [
         "algebra/unidad1.pdf",
         "fisica/gauss.pdf",
@@ -146,20 +146,20 @@ def test_cli_full_and_incremental_lifecycle(tmp_path: Path) -> None:
     assert len(created_embedders) == 1
     assert len(created_embedders[0].embedded_texts) == 2
 
-    # 5. Corrupted existing .pointer falls back to rebuild
-    (folder / ".pointer").write_bytes(b"garbage")
+    # 5. Corrupted existing .punteria falls back to rebuild
+    (folder / ".punteria").write_bytes(b"garbage")
     created_embedders.clear()
     s5 = cli.index_directory(folder, embedder_factory=factory)
     assert s5.reused_files == 0
     assert s5.indexed_files == 3
     assert len(created_embedders) == 1
 
-    # 6. Model mismatch in existing .pointer falls back to rebuild
+    # 6. Model mismatch in existing .punteria falls back to rebuild
     model = get_model()
     bad_header = build_header(model, [], [], [])
     bad_header["model"]["id"] = "other-model"
     write_pointer_atomic(
-        folder / ".pointer",
+        folder / ".punteria",
         bad_header,
         {"files": [], "pages": [], "chunks": []},
         np.empty((0,), dtype=np.float32),
@@ -174,11 +174,11 @@ def test_cli_full_and_incremental_lifecycle(tmp_path: Path) -> None:
 
 def test_cli_main_entrypoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     folder = tmp_path / "docs"
-    _make_pdf(folder / "hello.pdf", ["Hello world from pointer CLI."])
+    _make_pdf(folder / "hello.pdf", ["Hello world from punteria CLI."])
     monkeypatch.setattr(cli, "OnnxEmbedder", FakeEmbedder)
 
     cli.main(["index", str(folder)])
-    assert (folder / ".pointer").is_file()
+    assert (folder / ".punteria").is_file()
 
     with pytest.raises(SystemExit) as excinfo:
         cli.main(["index", str(tmp_path / "missing")])
