@@ -265,5 +265,5 @@ Single source of truth imported by `web/` (TypeScript) and bundled into `indexer
 - [x] **Page-Area Hints & FitH PDF Zoom/Scroll:** Display `Top` / `Middle` / `Bottom` on every hit and open PDFs with `#page=N&view=FitH[,<approxTop>]`.
 - [x] **Hybrid Ranking Cleanup:** Filter common ES/EN stopwords in BM25 (outside quoted phrases), apply a semantic relevance cutoff (`minScore` + `maxScoreDrop`) in vector search, and weight lexical above semantic in Hybrid RRF (`1.4` vs `1.0`).
 - [x] **Remember Last Opened Folder (Chromium):** Persist `FileSystemDirectoryHandle` in IndexedDB with 1-click **"Reopen"** (auto-reopens when read permission is already granted; degrades silently on Firefox/Safari).
-- [ ] **Compact Bento-Grid Styling Pass & Keyboard Navigation:** Utility-dense styling (light/dark) + `↑`/`↓`/`Enter` result navigation.
-- [ ] **GitHub Pages Deployment & `v0.2.0` Release Prep:** Add GitHub Actions Pages workflow, update copyable `uvx` command to the GitHub URL, document Windows/WSL2 workflow in `README.md`, and bump versions to `0.2.0`.
+- [x] **Compact Bento-Grid Styling Pass & Keyboard Navigation:** Utility-dense styling (light/dark) + `↑`/`↓`/`Enter` result navigation.
+- [x] **GitHub Pages Deployment & `v0.2.0` Release Prep:** Add GitHub Actions Pages workflow, update copyable `uvx` command to the GitHub URL, document Windows/WSL2 workflow in `README.md`, and bump versions to `0.2.0`.

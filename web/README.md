@@ -1,54 +1,17 @@
-# sv
+# punteria (Static Web Reader)
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+100% client-side Svelte 5 static web reader for `.punteria` PDF indexes. Runs offline after first visit with instant BM25 lexical search, raw regex search, and local ONNX semantic/hybrid search in a Web Worker.
 
-## Creating a project
+See [SPEC.md](SPEC.md) for the UI architecture, design tokens, and keyboard navigation contract.
 
-If you're seeing this, you've probably already done this step. Congrats!
+## Commands
 
-```sh
-# create a new project
-npx sv create my-app
+```bash
+pnpm install
+pnpm dev                                   # Local dev server
+pnpm check && pnpm lint                    # Type-check + Prettier/ESLint
+pnpm test:unit --run --project server      # Vitest unit tests
+pnpm build                                 # Production static build (web/build/)
+BASE_PATH=/punteria pnpm build             # Subpath build (GitHub Pages)
+pnpm exec playwright test                  # E2E tests (requires playwright install)
 ```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-pnpm dlx sv@1.12.1 create --template minimal --types ts --add eslint prettier vitest="usages:unit,component" playwright="demo:no" sveltekit-adapter="adapter:static" --install pnpm web
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.

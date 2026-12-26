@@ -2,9 +2,7 @@
 
 Fast, local-first search for university subject PDF folders. Point it at a folder, search by keyword, exact phrase, regex, or meaning, and jump straight to the matching page (`#page=N`) in your browser's built-in PDF viewer.
 
-See [SPEC.md](SPEC.md) for the full design and `.punteria` v1 binary format.
-
-> **v0.1.0 Note:** The Svelte 5 web reader ships intentionally **unstyled** (semantic HTML5 only) so you can test every workflow before the styling pass.
+See [SPEC.md](SPEC.md) for the full design and `.punteria` v1 binary format, and [web/SPEC.md](web/SPEC.md) for frontend architecture and keyboard shortcuts.
 
 ---
 
@@ -37,7 +35,10 @@ Because `.punteria` is a single self-contained file with relative POSIX paths, y
 `uvx` downloads dependencies into an isolated cache and runs the CLI without leaving a Python server running.
 
 ```bash
-# Example: index your local test folder
+# Run directly from GitHub without cloning
+uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index /path/to/your/folder
+
+# Or from a local clone
 uvx --from ./indexer punteria index fixtures/pdfs
 ```
 
@@ -63,7 +64,7 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
    - **Exact phrase:** `"producto escalar"`
    - **Regex:** `/\bSEL\b/` or `/\(\d+\.\d+\)/`
    - **Hybrid (lexical + semantic):** `como calcular el determinante de una matriz`
-3. Press **`/`** anytime to jump back to the search box, filter by subfolder/subject button, copy `filename p.N` citations, or click **Open PDF** to open that exact page in a new tab.
+3. Press **`/`** anytime to jump back to the search box, **`↑`/`↓`** to move through hits, **`Enter`** to open the highlighted PDF page, **`c`** to copy `filename p.N`, or filter by subfolder/subject.
 
 ---
 
@@ -74,10 +75,15 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 - **Drift warning:** If you add, edit, or delete PDFs inside the folder later, the reader flags them immediately while keeping search working on already-indexed files. Just re-run the indexer:
 
   ```bash
-  uvx --from ./indexer punteria index /path/to/your/folder
+  uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index /path/to/your/folder
   ```
 
   Unchanged PDFs are skipped via `(file_size, fast_hash)` (full SHA-256 up to 128 KiB, else first 64 KiB + last 64 KiB), so updates take a fraction of a second.
+
+### Windows & WSL2 Workflow
+
+- **Native Windows (PowerShell / cmd):** Install `uv` (`winget install astral-sh.uv`) and run `uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index "C:\Users\you\Uni"`.
+- **WSL2:** You can index a Windows folder directly from WSL2 (e.g. `/mnt/c/Users/you/Uni`) and open that same folder in your Windows browser. Because `.punteria` stores POSIX relative paths and hashes file contents instead of `mtime`, indexes work identically across Linux, WSL2, and Windows without false drift.
 
 ### CLI Options
 
@@ -122,12 +128,13 @@ pnpm --dir web exec playwright test
 
 ## Repo Layout
 
-- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/indexer/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
+- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/punteria/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
 - `indexer/` — one-shot Python CLI indexer (`PyMuPDF`, `onnxruntime`, `tokenizers>=1.0`, `numpy`, `huggingface-hub`).
 - `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.punteria` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
 - `fixtures/` — Python-vs-JS ONNX parity scripts (`fixtures/pdfs/` is gitignored for local PDFs).
 
 ## Licensing
 
+- **punteria** is licensed under the **GNU AGPLv3** — see [LICENSE](LICENSE).
 - `indexer/` uses **PyMuPDF** (**AGPLv3**).
 - `Xenova/multilingual-e5-small` (and upstream `intfloat/multilingual-e5-small`) is **MIT**.

@@ -3,6 +3,10 @@ import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
+const rawBase = process.env.BASE_PATH?.trim() ?? '';
+const base: '' | `/${string}` =
+	rawBase === '' || rawBase === '/' ? '' : `/${rawBase.replace(/^\/+|\/+$/g, '')}`;
+
 export default defineConfig({
 	server: {
 		fs: {
@@ -19,7 +23,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			paths: { base }
 		})
 	],
 	test: {

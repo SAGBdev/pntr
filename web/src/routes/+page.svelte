@@ -45,7 +45,9 @@
 	}
 
 	const THEME_STORAGE_KEY = 'punteria-theme';
-	const INDEX_COMMAND = 'uvx --from ./indexer punteria index <folder>';
+	const INDEX_COMMAND_PREFIX =
+		'uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index';
+	const INDEX_COMMAND = `${INDEX_COMMAND_PREFIX} <folder>`;
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/';
 	const DEFAULT_SEARCH_LIMIT = 50;
 	const SEMANTIC_CANDIDATE_LIMIT = 25;
@@ -186,7 +188,7 @@
 	});
 
 	const indexCommand = $derived(
-		folder?.name ? `uvx --from ./indexer punteria index "${folder.name}"` : INDEX_COMMAND
+		folder?.name ? `${INDEX_COMMAND_PREFIX} "${folder.name}"` : INDEX_COMMAND
 	);
 
 	const displayHits = $derived(

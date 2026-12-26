@@ -6,4 +6,4 @@ node_modules/
 web/build/
 fixtures/py_vectors.json
 fixtures/pdfs/
-.pointer
+.punteria

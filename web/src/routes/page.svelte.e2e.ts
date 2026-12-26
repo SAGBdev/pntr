@@ -154,7 +154,11 @@ test('empty state renders folder picker and uvx command', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.locator('main')).toHaveAttribute('data-state', 'empty');
 	await expect(page.locator('h1')).toHaveText('Punteria');
-	await expect(page.getByText('uvx --from ./indexer punteria index <folder>')).toBeVisible();
+	await expect(
+		page.getByText(
+			'uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index <folder>'
+		)
+	).toBeVisible();
 });
 
 test('missing .punteria state detects PDFs and shows index command', async ({ page }) => {
@@ -166,7 +170,11 @@ test('missing .punteria state detects PDFs and shows index command', async ({ pa
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'missing-index');
 		await expect(page.getByRole('heading', { name: 'Missing .punteria index' })).toBeVisible();
 		await expect(page.getByText('3', { exact: true })).toBeVisible();
-		await expect(page.getByText('uvx --from ./indexer punteria index "uni-notes"')).toBeVisible();
+		await expect(
+			page.getByText(
+				'uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index "uni-notes"'
+			)
+		).toBeVisible();
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -277,6 +285,59 @@ test('incompatible schema version blocks loading cleanly', async ({ page }) => {
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'schema-mismatch');
 		await expect(page.getByRole('heading', { name: 'Incompatible index version' })).toBeVisible();
 		await expect(page.getByText('Unsupported schema version 99')).toBeVisible();
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('keyboard navigation and theme toggle work end-to-end', async ({ page, context }) => {
+	await context.route('https://huggingface.co/**', (route) => route.abort());
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+	const root = await createFolderFixture({ includePointer: true, includeDriftPdf: false });
+	try {
+		await page.goto('/');
+
+		// Theme toggle switches document color-scheme attribute
+		const themeToggle = page.getByRole('switch', { name: /Switch to (light|dark) theme/i });
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+		await themeToggle.click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
+		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+
+		// '/' focuses search input
+		await page.keyboard.press('/');
+		const searchInput = page.locator('#search-input');
+		await expect(searchInput).toBeFocused();
+
+		// Search matching both pages via regex
+		await searchInput.fill('/Unidad|Matrices/');
+		const rows = page.locator('article[data-match-kind]');
+		await expect(rows).toHaveCount(2);
+
+		// ArrowDown moves active cursor onto first result
+		await page.keyboard.press('ArrowDown');
+		await expect(rows.nth(0)).toHaveAttribute('data-active', 'true');
+
+		await page.keyboard.press('ArrowDown');
+		await expect(rows.nth(1)).toHaveAttribute('data-active', 'true');
+
+		await page.keyboard.press('ArrowUp');
+		await expect(rows.nth(0)).toHaveAttribute('data-active', 'true');
+
+		// Enter opens active result in a popup tab
+		const [popup] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
+		expect(popup.url()).toMatch(/^blob:.*#page=\d+&view=FitH(,\d+)?$/);
+		await popup.close();
+
+		// Escape clears query, second Escape blurs input
+		await searchInput.focus();
+		await page.keyboard.press('Escape');
+		await expect(searchInput).toHaveValue('');
+		await page.keyboard.press('Escape');
+		await expect(searchInput).not.toBeFocused();
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
