@@ -1,4 +1,4 @@
-"""Binary .punteria v1 container reader and atomic writer."""
+"""Binary .pntr v1 container reader and atomic writer."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ SCALES_DTYPE = "float32"
 
 @dataclass(frozen=True)
 class PointerData:
-    """Parsed contents of a .punteria v1 container."""
+    """Parsed contents of a .pntr v1 container."""
 
     header: dict[str, Any]
     payload: dict[str, Any]
@@ -85,7 +85,7 @@ def serialize_pointer(
     scales: np.ndarray,
     vectors: np.ndarray,
 ) -> bytes:
-    """Serialize header, payload, scales, and int8 vectors into .punteria v1 bytes."""
+    """Serialize header, payload, scales, and int8 vectors into .pntr v1 bytes."""
     chunk_count = len(payload["chunks"])
     dims = int(header["model"]["dims"])
 
@@ -128,14 +128,14 @@ def write_pointer_atomic(
     scales: np.ndarray,
     vectors: np.ndarray,
 ) -> int:
-    """Atomically write a .punteria v1 file via tempfile + fsync + os.replace."""
+    """Atomically write a .pntr v1 file via tempfile + fsync + os.replace."""
     data = serialize_pointer(header, payload, scales, vectors)
     tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="wb",
             dir=target_path.parent,
-            prefix=".punteria.tmp.",
+            prefix=".pntr.tmp.",
             delete=False,
         ) as tmp:
             tmp_path = Path(tmp.name)
@@ -151,22 +151,22 @@ def write_pointer_atomic(
 
 
 def read_pointer(path: Path) -> PointerData:
-    """Read and validate a .punteria v1 binary container."""
+    """Read and validate a .pntr v1 binary container."""
     data = path.read_bytes()
     if len(data) < PREAMBLE_STRUCT.size:
-        raise ValueError(f"Invalid .punteria file: too short ({len(data)} bytes)")
+        raise ValueError(f"Invalid .pntr file: too short ({len(data)} bytes)")
 
     magic, container_version, flags, header_len, payload_len, vectors_len, _reserved = (
         PREAMBLE_STRUCT.unpack_from(data, 0)
     )
     if magic != MAGIC:
-        raise ValueError(f"Invalid .punteria magic: {magic!r}")
+        raise ValueError(f"Invalid .pntr magic: {magic!r}")
     if container_version != CONTAINER_VERSION:
         raise ValueError(
-            f"Unsupported .punteria container_version: {container_version} (expected {CONTAINER_VERSION})"
+            f"Unsupported .pntr container_version: {container_version} (expected {CONTAINER_VERSION})"
         )
     if not (flags & FLAG_PAYLOAD_GZIP) or not (flags & FLAG_VECTORS_PRESENT):
-        raise ValueError(f"Unsupported .punteria flags: {flags:#x}")
+        raise ValueError(f"Unsupported .pntr flags: {flags:#x}")
 
     header_start = PREAMBLE_STRUCT.size
     header_end = header_start + header_len
@@ -176,18 +176,18 @@ def read_pointer(path: Path) -> PointerData:
     if vectors_offset % 4 != 0:
         raise ValueError("Internal error: vectors_offset is not 4-byte aligned")
     if payload_end > len(data) or vectors_offset > len(data):
-        raise ValueError("Invalid .punteria file: truncated header or payload section")
+        raise ValueError("Invalid .pntr file: truncated header or payload section")
     if data[payload_end:vectors_offset] != b"\x00" * (vectors_offset - payload_end):
-        raise ValueError("Invalid .punteria file: non-zero alignment padding")
+        raise ValueError("Invalid .pntr file: non-zero alignment padding")
     if vectors_offset + vectors_len != len(data):
         raise ValueError(
-            f"Invalid .punteria file: size mismatch (expected {vectors_offset + vectors_len}, got {len(data)})"
+            f"Invalid .pntr file: size mismatch (expected {vectors_offset + vectors_len}, got {len(data)})"
         )
 
     header = json.loads(data[header_start:header_end].decode("utf-8"))
     if header.get("schema_version") != SCHEMA_VERSION:
         raise ValueError(
-            f"Unsupported .punteria schema_version: {header.get('schema_version')} (expected {SCHEMA_VERSION})"
+            f"Unsupported .pntr schema_version: {header.get('schema_version')} (expected {SCHEMA_VERSION})"
         )
 
     payload_raw = gzip.decompress(data[header_end:payload_end])
@@ -199,7 +199,7 @@ def read_pointer(path: Path) -> PointerData:
     expected_vectors_len = scales_bytes + chunk_count * dims
     if vectors_len != expected_vectors_len:
         raise ValueError(
-            f"Invalid .punteria vectors_len: got {vectors_len}, expected {expected_vectors_len}"
+            f"Invalid .pntr vectors_len: got {vectors_len}, expected {expected_vectors_len}"
         )
 
     scales = np.frombuffer(

@@ -2,7 +2,7 @@ import { version } from '$app/environment';
 import { assets, immutable, prerendered } from '$app/manifest';
 import { self } from '$app/service-worker';
 
-const CACHE_PREFIX = 'punteria-app-';
+const CACHE_PREFIX = 'pntr-app-';
 const CACHE_NAME = `${CACHE_PREFIX}${version}`;
 
 function resolveScopedUrl(pathname: string): URL {

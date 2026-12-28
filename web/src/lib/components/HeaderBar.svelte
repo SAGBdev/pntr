@@ -71,7 +71,7 @@
 		{#if !folder}
 			<p class="tagline">Local-first PDF search for university folders</p>
 		{/if}
-		<h1>Punteria</h1>
+		<h1>pntr</h1>
 		<svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
 			<path
 				d="M12 3L21 12L12 21L3 12L12 3Z"

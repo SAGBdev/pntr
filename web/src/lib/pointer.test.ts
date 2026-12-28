@@ -80,7 +80,7 @@ describe('getSubject', () => {
 });
 
 describe('parsePointer', () => {
-	it('roundtrips a valid gzipped .punteria with zero-copy vector views', async () => {
+	it('roundtrips a valid gzipped .pntr with zero-copy vector views', async () => {
 		const dims = 384;
 		const vec = makeVector(dims, 1);
 		const { scale, q } = quantizeSymmetricInt8(vec);

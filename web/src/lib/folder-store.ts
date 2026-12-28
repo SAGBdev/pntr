@@ -1,4 +1,4 @@
-const DB_NAME = 'punteria-folder-store';
+const DB_NAME = 'pntr-folder-store';
 const DB_VERSION = 1;
 const STORE_NAME = 'handles';
 const LAST_FOLDER_KEY = 'last-folder';

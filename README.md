@@ -1,8 +1,8 @@
-# punteria
+# pntr
 
 Fast, local-first search for university subject PDF folders. Point it at a folder, search by keyword, exact phrase, regex, or meaning, and jump straight to the matching page (`#page=N`) in your browser's built-in PDF viewer.
 
-See [SPEC.md](SPEC.md) for the full design and `.punteria` v1 binary format, and [web/SPEC.md](web/SPEC.md) for frontend architecture and keyboard shortcuts.
+See [SPEC.md](SPEC.md) for the full design and `.pntr` v1 binary format, and [web/SPEC.md](web/SPEC.md) for frontend architecture and keyboard shortcuts.
 
 ---
 
@@ -10,21 +10,21 @@ See [SPEC.md](SPEC.md) for the full design and `.punteria` v1 binary format, and
 
 Nothing runs continuously in the background. The project is split into **two separate pieces**:
 
-1. **The Indexer (`indexer/`, one-shot Python CLI):** You run it once when you add or change PDFs. It extracts text from every PDF in a folder, computes quantized semantic embeddings, writes a single `.punteria` file at the root of that folder, and **exits**.
-2. **The Web Reader (`web/`, static Svelte 5 app):** Runs 100% in your browser. It reads `.punteria` and your PDFs in read-only mode — no API, no database, no server required for daily searching.
+1. **The Indexer (`indexer/`, one-shot Python CLI):** You run it once when you add or change PDFs. It extracts text from every PDF in a folder, computes quantized semantic embeddings, writes a single `.pntr` file at the root of that folder, and **exits**.
+2. **The Web Reader (`web/`, static Svelte 5 app):** Runs 100% in your browser. It reads `.pntr` and your PDFs in read-only mode — no API, no database, no server required for daily searching.
 
 ```text
 [Only when adding or changing PDFs]
-  Your PDF folder ──▶ punteria index <folder> ──▶ writes .punteria inside folder (then exits)
+  Your PDF folder ──▶ pntr index <folder> ──▶ writes .pntr inside folder (then exits)
 
 [Daily searching — zero backend]
-  Your PDF folder + .punteria ──▶ Browser (pnpm dev or GitHub Pages)
+  Your PDF folder + .pntr ──▶ Browser (pnpm dev or GitHub Pages)
                                    ├── Regex & BM25 lexical search (instant)
                                    ├── Semantic query embedding (Web Worker ONNX)
                                    └── Click "Open PDF" ──▶ new tab at blob:...#page=N
 ```
 
-Because `.punteria` is a single self-contained file with relative POSIX paths, you can copy or sync the folder between Linux and Windows and searching keeps working without re-indexing.
+Because `.pntr` is a single self-contained file with relative POSIX paths, you can copy or sync the folder between Linux and Windows and searching keeps working without re-indexing.
 
 ---
 
@@ -36,13 +36,13 @@ Because `.punteria` is a single self-contained file with relative POSIX paths, y
 
 ```bash
 # Run directly from GitHub without cloning
-uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index /path/to/your/folder
+uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index /path/to/your/folder
 
 # Or from a local clone
-uvx --from ./indexer punteria index fixtures/pdfs
+uvx --from ./indexer pntr index fixtures/pdfs
 ```
 
-> If you already ran the indexer on `fixtures/pdfs`, `fixtures/pdfs/.punteria` is already there — re-running finishes in milliseconds and skips unchanged files.
+> If you already ran the indexer on `fixtures/pdfs`, `fixtures/pdfs/.pntr` is already there — re-running finishes in milliseconds and skips unchanged files.
 
 On the first run, the indexer downloads `Xenova/multilingual-e5-small` (~118 MB) into your Hugging Face cache (`~/.cache/huggingface/hub/`). Subsequent runs are fully offline.
 
@@ -58,7 +58,7 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 
 ### 3. Pick the folder and search
 
-1. Click **Open folder** (Chromium) or **Choose folder** (Firefox/Safari fallback) and select `fixtures/pdfs` (or any folder containing a `.punteria` file).
+1. Click **Open folder** (Chromium) or **Choose folder** (Firefox/Safari fallback) and select `fixtures/pdfs` (or any folder containing a `.pntr` file).
 2. Try different queries — the mode pill updates automatically, and you can override it anytime:
    - **Lexical (accents folded automatically):** `hiperbola` (matches `hipérbola`)
    - **Exact phrase:** `"producto escalar"`
@@ -75,23 +75,23 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 - **Drift warning:** If you add, edit, or delete PDFs inside the folder later, the reader flags them immediately while keeping search working on already-indexed files. Just re-run the indexer:
 
   ```bash
-  uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index /path/to/your/folder
+  uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index /path/to/your/folder
   ```
 
   Unchanged PDFs are skipped via `(file_size, fast_hash)` (full SHA-256 up to 128 KiB, else first 64 KiB + last 64 KiB), so updates take a fraction of a second.
 
 ### Windows & WSL2 Workflow
 
-- **Native Windows (PowerShell / cmd):** Install `uv` (`winget install astral-sh.uv`) and run `uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index "C:\Users\you\Uni"`.
-- **WSL2:** You can index a Windows folder directly from WSL2 (e.g. `/mnt/c/Users/you/Uni`) and open that same folder in your Windows browser. Because `.punteria` stores POSIX relative paths and hashes file contents instead of `mtime`, indexes work identically across Linux, WSL2, and Windows without false drift.
+- **Native Windows (PowerShell / cmd):** Install `uv` (`winget install astral-sh.uv`) and run `uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index "C:\Users\you\Uni"`.
+- **WSL2:** You can index a Windows folder directly from WSL2 (e.g. `/mnt/c/Users/you/Uni`) and open that same folder in your Windows browser. Because `.pntr` stores POSIX relative paths and hashes file contents instead of `mtime`, indexes work identically across Linux, WSL2, and Windows without false drift.
 
 ### CLI Options
 
 ```text
-punteria index <dir> [--force] [--model <id>] [--batch-size <n>]
+pntr index <dir> [--force] [--model <id>] [--batch-size <n>]
 ```
 
-- `--force`: rebuild `.punteria` from scratch instead of reusing unchanged files.
+- `--force`: rebuild `.pntr` from scratch instead of reusing unchanged files.
 - `--model <id>`: choose a model ID from `shared/models.json` (default: `multilingual-e5-small`).
 - `--batch-size <n>`: embedding batch size (default: `32`).
 
@@ -128,13 +128,13 @@ pnpm --dir web exec playwright test
 
 ## Repo Layout
 
-- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/punteria/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
+- `shared/models.json` — single source of truth for supported ONNX embedding models (bundled into `indexer/src/pntr/models.json` for standalone `uvx` wheels and checked byte-equal by `pytest`).
 - `indexer/` — one-shot Python CLI indexer (`PyMuPDF`, `onnxruntime`, `tokenizers>=1.0`, `numpy`, `huggingface-hub`).
-- `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.punteria` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
+- `web/` — static SvelteKit 5 reader (`@huggingface/transformers`, zero-copy `.pntr` parser, custom BM25, regex, RRF hybrid search, ONNX Web Worker).
 - `fixtures/` — Python-vs-JS ONNX parity scripts (`fixtures/pdfs/` is gitignored for local PDFs).
 
 ## Licensing
 
-- **punteria** is licensed under the **GNU AGPLv3** — see [LICENSE](LICENSE).
+- **pntr** is licensed under the **GNU AGPLv3** — see [LICENSE](LICENSE).
 - `indexer/` uses **PyMuPDF** (**AGPLv3**).
 - `Xenova/multilingual-e5-small` (and upstream `intfloat/multilingual-e5-small`) is **MIT**.

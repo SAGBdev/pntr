@@ -38,12 +38,12 @@ def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
     discovered: list[tuple[str, Path]] = []
 
     for dirpath, dirnames, filenames in os.walk(root_resolved):
-        # Prune hidden directories (including .punteria if ever a directory) in-place.
+        # Prune hidden directories (including .pntr if ever a directory) in-place.
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
 
         current_dir = Path(dirpath)
         for filename in sorted(filenames):
-            if filename.startswith(".") or filename == ".punteria":
+            if filename.startswith(".") or filename == ".pntr":
                 continue
             if not filename.lower().endswith(".pdf"):
                 continue

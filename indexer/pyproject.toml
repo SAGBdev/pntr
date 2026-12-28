@@ -1,7 +1,7 @@
 [project]
-name = "punteria"
+name = "pntr"
 version = "0.2.0"
-description = "Local-first PDF indexer CLI producing portable .punteria indexes"
+description = "Local-first PDF indexer CLI producing portable .pntr indexes"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 authors = [
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-punteria = "punteria:main"
+pntr = "pntr:main"
 
 [dependency-groups]
 dev = [

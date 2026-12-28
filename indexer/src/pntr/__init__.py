@@ -1,4 +1,4 @@
-"""punteria CLI package."""
+"""pntr CLI package."""
 
 from .cli import main
 

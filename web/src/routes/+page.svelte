@@ -44,9 +44,9 @@
 		showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandle>;
 	}
 
-	const THEME_STORAGE_KEY = 'punteria-theme';
+	const THEME_STORAGE_KEY = 'pntr-theme';
 	const INDEX_COMMAND_PREFIX =
-		'uvx --from "git+https://github.com/SAGBdev/punteria#subdirectory=indexer" punteria index';
+		'uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index';
 	const INDEX_COMMAND = `${INDEX_COMMAND_PREFIX} <folder>`;
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/';
 	const DEFAULT_SEARCH_LIMIT = 50;

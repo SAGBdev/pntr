@@ -57,7 +57,7 @@ export function normalizePosixPath(path: string): string {
 export function isHiddenOrIgnored(relPath: string): boolean {
 	const normalized = normalizePosixPath(relPath);
 	if (normalized === '') return true;
-	if (normalized === '.punteria') return false;
+	if (normalized === '.pntr') return false;
 
 	const segments = normalized.split('/');
 	for (const seg of segments) {
@@ -89,7 +89,7 @@ export function loadFromFileList(fileList: FileList | File[]): LoadedFolder {
 			relPath = normalized;
 		}
 
-		if (relPath === '.punteria') {
+		if (relPath === '.pntr') {
 			pointerFile = file;
 			continue;
 		}
@@ -122,7 +122,7 @@ export async function loadFromDirectoryHandle(
 				continue;
 			}
 
-			if (relPath === '.punteria') {
+			if (relPath === '.pntr') {
 				pointerFile = await entry.getFile();
 				continue;
 			}
