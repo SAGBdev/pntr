@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import tomllib
 from collections.abc import Callable
@@ -330,3 +331,117 @@ def test_cli_respects_pntrignore_and_exclude_flag(
 
     data = read_pointer(folder / ".pntr")
     assert [entry["path"] for entry in data.payload["files"]] == ["keep.pdf"]
+
+
+def test_cli_status_subcommand_without_onnx(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "status_dir"
+    _make_pdf(folder / "keep.pdf", ["Stable content."])
+    _make_pdf(folder / "delete_me.pdf", ["Will be removed."])
+    (folder / ".pntrignore").write_text("ignored_dir/\n", encoding="utf-8")
+    _make_pdf(folder / "ignored_dir" / "skip.pdf", ["Ignored."])
+
+    def fail_onnx(*args, **kwargs):
+        raise AssertionError("OnnxEmbedder must not be instantiated by status")
+
+    # 1. Missing index
+    monkeypatch.setattr(cli, "OnnxEmbedder", fail_onnx)
+    cli.main(["status", str(folder), "--json"])
+    missing = json.loads(capsys.readouterr().out)
+    assert missing["has_index"] is False
+    assert missing["added"] == ["delete_me.pdf", "keep.pdf"]
+
+    # 2. Index and verify clean status
+    cli.index_directory(folder, embedder_factory=FakeEmbedder, quiet=True)
+    cli.main(["status", str(folder), "--json"])
+    clean = json.loads(capsys.readouterr().out)
+    assert clean["has_index"] is True
+    assert clean["up_to_date"] is True
+    assert clean["added"] == []
+    assert clean["modified"] == []
+    assert clean["deleted"] == []
+
+    # 3. Drift: add, modify, delete, and apply --exclude
+    _make_pdf(folder / "added.pdf", ["New file."])
+    _make_pdf(folder / "flag_skip.pdf", ["Excluded via flag."])
+    _make_pdf(folder / "keep.pdf", ["Updated content that is longer."])
+    (folder / "delete_me.pdf").unlink()
+
+    cli.main(["status", str(folder), "--exclude", "flag_skip.pdf", "--json"])
+    drifted = json.loads(capsys.readouterr().out)
+    assert drifted["up_to_date"] is False
+    assert drifted["added"] == ["added.pdf"]
+    assert drifted["modified"] == ["keep.pdf"]
+    assert drifted["deleted"] == ["delete_me.pdf"]
+
+
+def test_cli_inspect_subcommand_and_corrupt_exit_code(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "inspect_dir"
+    _make_pdf(folder / "good.pdf", ["Valid text."])
+    _make_image_pdf(folder / "scan.pdf")
+    (folder / "bad.pdf").write_bytes(b"not a pdf")
+
+    cli.index_directory(folder, embedder_factory=FakeEmbedder, quiet=True)
+
+    # Inspect by directory (JSON)
+    cli.main(["inspect", str(folder), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert data["integrity_ok"] is True
+    assert data["schema_version"] == 1
+    assert data["stats"]["file_count"] == 3
+    assert [f["path"] for f in data["scanned_files"]] == ["scan.pdf"]
+    assert len(data["error_files"]) == 1
+    assert data["error_files"][0]["path"] == "bad.pdf"
+    assert isinstance(data["error_files"][0].get("error"), str)
+
+    # Inspect by file path (human output)
+    cli.main(["inspect", str(folder / ".pntr")])
+    out = capsys.readouterr().out
+    assert "integrity=ok" in out
+    assert "scan.pdf" in out
+    assert "bad.pdf" in out
+
+    # Corrupt index exits 1
+    corrupt = tmp_path / "corrupt.pntr"
+    corrupt.write_bytes(b"garbage")
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["inspect", str(corrupt)])
+    assert excinfo.value.code == 1
+
+
+def test_cli_index_quiet_json_and_partial_error_exit_code(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "partial"
+    _make_pdf(folder / "ok.pdf", ["Healthy file."])
+    (folder / "broken.pdf").write_bytes(b"broken")
+
+    monkeypatch.setattr(cli, "OnnxEmbedder", FakeEmbedder)
+
+    # --quiet suppresses stdout and exits 2 on partial file errors
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["index", str(folder), "--quiet"])
+    assert excinfo.value.code == 2
+    assert capsys.readouterr().out == ""
+
+    # --json outputs machine-readable summary and exits 2 on partial file errors
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["index", str(folder), "--json"])
+    assert excinfo.value.code == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["error_files"] == 1
+    assert payload["total_files"] == 2
+
+    # Clean folder exits 0
+    (folder / "broken.pdf").unlink()
+    cli.main(["index", str(folder), "--json"])
+    clean_payload = json.loads(capsys.readouterr().out)
+    assert clean_payload["error_files"] == 0

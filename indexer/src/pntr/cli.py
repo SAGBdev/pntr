@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
+import unicodedata
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -49,6 +51,40 @@ class IndexSummary:
     pointer_bytes: int
     elapsed_seconds: float
     up_to_date: bool = False
+
+
+@dataclass(frozen=True)
+class StatusReport:
+    """Dry-run drift status report for a directory."""
+
+    has_index: bool
+    up_to_date: bool
+    total_files: int
+    indexed_file_count: int
+    model_id: str | None
+    added: list[str]
+    modified: list[str]
+    deleted: list[str]
+    unreadable: list[str]
+    scanned_files: int
+    partial_scanned_files: int
+    error_files: int
+
+
+@dataclass(frozen=True)
+class InspectReport:
+    """Metadata and integrity report for an existing .pntr container."""
+
+    path: str
+    size_bytes: int
+    schema_version: int
+    indexer_version: str
+    generated_at: str
+    model: dict[str, Any]
+    stats: dict[str, Any]
+    scanned_files: list[dict[str, Any]]
+    error_files: list[dict[str, Any]]
+    integrity_ok: bool
 
 
 @dataclass(frozen=True)
@@ -123,6 +159,7 @@ def index_directory(
     model_id: str | None = None,
     batch_size: int = 32,
     exclude: Sequence[str] = (),
+    quiet: bool = False,
     embedder_factory: Callable[[ModelSpec], EmbedderProtocol] | None = None,
 ) -> IndexSummary:
     """Index all PDFs under root and atomically write root/.pntr."""
@@ -256,10 +293,11 @@ def index_directory(
         )
 
     if new_chunk_texts:
-        print(
-            f"Embedding {len(new_chunk_texts)} chunks from {indexed_count} file(s) "
-            f"with {model.id} (batch_size={batch_size})..."
-        )
+        if not quiet:
+            print(
+                f"Embedding {len(new_chunk_texts)} chunks from {indexed_count} file(s) "
+                f"with {model.id} (batch_size={batch_size})..."
+            )
         factory = embedder_factory or OnnxEmbedder
         embedder = factory(model)
 
@@ -267,7 +305,7 @@ def index_directory(
 
         def _progress(done: int, total: int) -> None:
             nonlocal last_reported
-            if done == total or done - last_reported >= max(batch_size * 4, 128):
+            if not quiet and (done == total or done - last_reported >= max(batch_size * 4, 128)):
                 last_reported = done
                 print(f"  embedded {done}/{total} chunks")
 
@@ -320,6 +358,156 @@ def index_directory(
     )
 
 
+def status_directory(root: Path, *, exclude: Sequence[str] = ()) -> StatusReport:
+    """Compute a dry-run drift report against root/.pntr without loading ONNX."""
+    if not root.is_dir():
+        raise NotADirectoryError(f"Not a directory: {root}")
+
+    discovered = discover_pdfs(root, exclude=exclude)
+    pointer_path = root / ".pntr"
+    if not pointer_path.is_file():
+        return StatusReport(
+            has_index=False,
+            up_to_date=False,
+            total_files=len(discovered),
+            indexed_file_count=0,
+            model_id=None,
+            added=sorted(rel for rel, _ in discovered),
+            modified=[],
+            deleted=[],
+            unreadable=[],
+            scanned_files=0,
+            partial_scanned_files=0,
+            error_files=0,
+        )
+
+    existing = read_pointer(pointer_path)
+    indexed_files = existing.payload["files"]
+    indexed_by_path: dict[str, dict[str, Any]] = {}
+    scanned_files = 0
+    partial_scanned_files = 0
+    error_files = 0
+    for entry in indexed_files:
+        norm_path = unicodedata.normalize("NFC", str(entry["path"]).replace("\\", "/"))
+        indexed_by_path[norm_path] = entry
+        status = str(entry.get("status", ""))
+        if status == "scanned":
+            scanned_files += 1
+        elif status == "partial_scanned":
+            partial_scanned_files += 1
+        elif status == "error":
+            error_files += 1
+
+    seen: set[str] = set()
+    added: list[str] = []
+    modified: list[str] = []
+    unreadable: list[str] = []
+
+    for rel_path, abs_path in discovered:
+        entry = indexed_by_path.get(rel_path)
+        if entry is None:
+            added.append(rel_path)
+            continue
+        seen.add(rel_path)
+        if entry.get("status") == "error":
+            modified.append(rel_path)
+            continue
+        try:
+            current_size = abs_path.stat().st_size
+            if current_size != int(entry["size"]):
+                modified.append(rel_path)
+                continue
+            _, current_hash = compute_fast_hash(abs_path)
+            if current_hash.lower() != str(entry["fast_hash"]).lower():
+                modified.append(rel_path)
+        except OSError:
+            unreadable.append(rel_path)
+            modified.append(rel_path)
+
+    deleted = sorted(path for path in indexed_by_path if path not in seen)
+    added.sort()
+    modified.sort()
+    unreadable.sort()
+
+    model_info = existing.header.get("model", {})
+    model_id = str(model_info["id"]) if isinstance(model_info, dict) and "id" in model_info else None
+    up_to_date = not added and not modified and not deleted and error_files == 0
+
+    return StatusReport(
+        has_index=True,
+        up_to_date=up_to_date,
+        total_files=len(discovered),
+        indexed_file_count=len(indexed_files),
+        model_id=model_id,
+        added=added,
+        modified=modified,
+        deleted=deleted,
+        unreadable=unreadable,
+        scanned_files=scanned_files,
+        partial_scanned_files=partial_scanned_files,
+        error_files=error_files,
+    )
+
+
+def inspect_pointer(target: Path) -> InspectReport:
+    """Inspect a .pntr file (or directory containing one) and check structural integrity."""
+    pointer_path = target / ".pntr" if target.is_dir() else target
+    if not pointer_path.is_file():
+        raise FileNotFoundError(f"Index file not found: {pointer_path}")
+
+    data = read_pointer(pointer_path)
+    files = data.payload["files"]
+    pages = data.payload["pages"]
+    chunks = data.payload["chunks"]
+
+    file_count = len(files)
+    page_count = len(pages)
+    for page_idx, page_entry in enumerate(pages):
+        file_idx = int(page_entry[0])
+        if file_idx < 0 or file_idx >= file_count:
+            raise ValueError(
+                f"Corrupt payload: pages[{page_idx}] references out-of-bounds file_idx={file_idx}"
+            )
+    for chunk_idx, chunk_entry in enumerate(chunks):
+        page_idx = int(chunk_entry[0])
+        if page_idx < 0 or page_idx >= page_count:
+            raise ValueError(
+                f"Corrupt payload: chunks[{chunk_idx}] references out-of-bounds page_idx={page_idx}"
+            )
+
+    scanned_files: list[dict[str, Any]] = []
+    error_files: list[dict[str, Any]] = []
+    for entry in files:
+        status = str(entry.get("status", ""))
+        if status in ("scanned", "partial_scanned"):
+            scanned_files.append(
+                {
+                    "path": str(entry["path"]),
+                    "status": status,
+                    "page_count": int(entry.get("page_count", 0)),
+                    "scanned_pages": list(entry.get("scanned_pages", [])),
+                }
+            )
+        elif status == "error":
+            item: dict[str, Any] = {"path": str(entry["path"])}
+            if isinstance(entry.get("error"), str):
+                item["error"] = entry["error"]
+            error_files.append(item)
+
+    return InspectReport(
+        path=str(pointer_path),
+        size_bytes=pointer_path.stat().st_size,
+        schema_version=int(data.header.get("schema_version", 0)),
+        indexer_version=str(data.header.get("indexer_version", "")),
+        generated_at=str(data.header.get("generated_at", "")),
+        model=dict(data.header.get("model", {})),
+        stats=dict(data.header.get("stats", {})),
+        scanned_files=scanned_files,
+        error_files=error_files,
+        integrity_ok=True,
+    )
+
+
 def _format_bytes(num_bytes: int) -> str:
     if num_bytes < 1024:
         return f"{num_bytes} B"
@@ -328,10 +516,24 @@ def _format_bytes(num_bytes: int) -> str:
     return f"{num_bytes / (1024 * 1024):.2f} MiB"
 
 
+def _add_output_flags(subparser: argparse.ArgumentParser) -> None:
+    subparser.add_argument(
+        "-q",
+        "--quiet",
+        action="store_true",
+        help="Suppress non-error stdout messages",
+    )
+    subparser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON to stdout",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pntr",
-        description="Build portable .pntr search indexes for PDF folders.",
+        description="Build and inspect portable .pntr search indexes for PDF folders.",
     )
     parser.add_argument(
         "--version",
@@ -371,6 +573,35 @@ def build_parser() -> argparse.ArgumentParser:
             "use .pntrignore to also suppress browser drift)"
         ),
     )
+    _add_output_flags(index_parser)
+
+    status_parser = subparsers.add_parser(
+        "status",
+        help="Show dry-run drift counts for a folder without loading ONNX.",
+    )
+    status_parser.add_argument("dir", type=Path, help="Target directory containing PDFs")
+    status_parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help=(
+            "Exclude matching PDFs/dirs (repeatable, CLI-only; "
+            "use .pntrignore to also suppress browser drift)"
+        ),
+    )
+    _add_output_flags(status_parser)
+
+    inspect_parser = subparsers.add_parser(
+        "inspect",
+        help="Inspect .pntr metadata, stats, warnings, and container integrity.",
+    )
+    inspect_parser.add_argument(
+        "target",
+        type=Path,
+        help="Path to a .pntr file or a directory containing one",
+    )
+    _add_output_flags(inspect_parser)
     return parser
 
 
@@ -386,25 +617,97 @@ def main(argv: list[str] | None = None) -> None:
                 model_id=args.model,
                 batch_size=args.batch_size,
                 exclude=args.exclude,
+                quiet=args.quiet or args.json,
             )
         except Exception as exc:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(1)
 
-        if summary.up_to_date:
+        if args.json:
+            print(json.dumps(asdict(summary), ensure_ascii=False))
+        elif not args.quiet:
+            if summary.up_to_date:
+                print(
+                    f"Up to date: {args.dir.resolve() / '.pntr'} ({summary.elapsed_seconds:.2f}s) | "
+                    f"files={summary.total_files} (scanned={summary.scanned_files}, "
+                    f"partial_scanned={summary.partial_scanned_files}) | "
+                    f"pages={summary.page_count} | chunks={summary.chunk_count} | "
+                    f"size={_format_bytes(summary.pointer_bytes)}"
+                )
+            else:
+                print(
+                    f"Indexed {args.dir.resolve() / '.pntr'} in {summary.elapsed_seconds:.2f}s | "
+                    f"files={summary.total_files} (reused={summary.reused_files}, indexed={summary.indexed_files}, "
+                    f"scanned={summary.scanned_files}, partial_scanned={summary.partial_scanned_files}, "
+                    f"errors={summary.error_files}) | "
+                    f"pages={summary.page_count} | chunks={summary.chunk_count} | "
+                    f"size={_format_bytes(summary.pointer_bytes)}"
+                )
+
+        if summary.error_files > 0:
+            sys.exit(2)
+        return
+
+    if args.command == "status":
+        try:
+            report = status_directory(args.dir.resolve(), exclude=args.exclude)
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+        if args.json:
+            print(json.dumps(asdict(report), ensure_ascii=False))
+        elif not args.quiet:
+            if not report.has_index:
+                print(
+                    f"Missing index: {args.dir.resolve() / '.pntr'} | "
+                    f"unindexed PDFs={report.total_files}"
+                )
+            elif report.up_to_date:
+                print(
+                    f"Up to date: {args.dir.resolve() / '.pntr'} | "
+                    f"files={report.total_files} | model={report.model_id} | "
+                    f"scanned={report.scanned_files} | partial_scanned={report.partial_scanned_files}"
+                )
+            else:
+                print(
+                    f"Drift detected: {args.dir.resolve() / '.pntr'} | "
+                    f"added={len(report.added)} modified={len(report.modified)} "
+                    f"deleted={len(report.deleted)} unreadable={len(report.unreadable)} | "
+                    f"scanned={report.scanned_files} partial_scanned={report.partial_scanned_files} "
+                    f"errors={report.error_files}"
+                )
+        return
+
+    if args.command == "inspect":
+        try:
+            report = inspect_pointer(args.target.resolve())
+        except Exception as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+
+        if args.json:
+            print(json.dumps(asdict(report), ensure_ascii=False))
+        elif not args.quiet:
+            model_id = report.model.get("id", "unknown")
             print(
-                f"Up to date: {args.dir.resolve() / '.pntr'} ({summary.elapsed_seconds:.2f}s) | "
-                f"files={summary.total_files} (scanned={summary.scanned_files}, "
-                f"partial_scanned={summary.partial_scanned_files}) | "
-                f"pages={summary.page_count} | chunks={summary.chunk_count} | "
-                f"size={_format_bytes(summary.pointer_bytes)}"
+                f"{report.path} ({_format_bytes(report.size_bytes)}) | integrity=ok\n"
+                f"  schema={report.schema_version} indexer={report.indexer_version} "
+                f"generated_at={report.generated_at}\n"
+                f"  model={model_id} dims={report.model.get('dims')} dtype={report.model.get('dtype')}\n"
+                f"  files={report.stats.get('file_count', 0)} "
+                f"scanned_files={len(report.scanned_files)} "
+                f"error_files={len(report.error_files)} "
+                f"pages={report.stats.get('page_count', 0)} "
+                f"chunks={report.stats.get('chunk_count', 0)}"
             )
-        else:
-            print(
-                f"Indexed {args.dir.resolve() / '.pntr'} in {summary.elapsed_seconds:.2f}s | "
-                f"files={summary.total_files} (reused={summary.reused_files}, indexed={summary.indexed_files}, "
-                f"scanned={summary.scanned_files}, partial_scanned={summary.partial_scanned_files}, "
-                f"errors={summary.error_files}) | "
-                f"pages={summary.page_count} | chunks={summary.chunk_count} | "
-                f"size={_format_bytes(summary.pointer_bytes)}"
-            )
+            if report.scanned_files:
+                print("  Scanned files:")
+                for item in report.scanned_files:
+                    pages_str = ", ".join(str(p) for p in item["scanned_pages"][:12])
+                    print(f"    - {item['path']} ({item['status']}; empty pages: {pages_str})")
+            if report.error_files:
+                print("  Error files:")
+                for item in report.error_files:
+                    reason = f" — {item['error']}" if "error" in item else ""
+                    print(f"    - {item['path']}{reason}")

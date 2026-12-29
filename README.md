@@ -85,15 +85,24 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 - **Native Windows (PowerShell / cmd):** Install `uv` (`winget install astral-sh.uv`) and run `uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index "C:\Users\you\Uni"`.
 - **WSL2:** You can index a Windows folder directly from WSL2 (e.g. `/mnt/c/Users/you/Uni`) and open that same folder in your Windows browser. Because `.pntr` stores POSIX relative paths and hashes file contents instead of `mtime`, indexes work identically across Linux, WSL2, and Windows without false drift.
 
-### CLI Options
+### CLI Commands & Options
 
 ```text
-pntr index <dir> [--force] [--model <id>] [--batch-size <n>]
+pntr index <dir> [--force] [--model <id>] [--batch-size <n>] [--exclude <glob>]... [--quiet] [--json]
+pntr status <dir> [--exclude <glob>]... [--quiet] [--json]
+pntr inspect <dir-or-file> [--quiet] [--json]
 ```
 
+- `index`: build or incrementally update `<dir>/.pntr`.
+- `status`: dry-run drift report (`added`, `modified`, `deleted`, `unreadable`) without loading ONNX.
+- `inspect`: print header metadata, model info, stats, scanned/error files, and verify container integrity.
 - `--force`: rebuild `.pntr` from scratch instead of reusing unchanged files.
 - `--model <id>`: choose a model ID from `shared/models.json` (default: `multilingual-e5-small`).
 - `--batch-size <n>`: embedding batch size (default: `32`).
+- `--exclude <glob>`: repeatable CLI-only ignore pattern (use a root `.pntrignore` file to also suppress browser drift).
+- `-q`, `--quiet`: suppress non-error stdout messages.
+- `--json`: emit machine-readable JSON to stdout.
+- **Exit codes:** `0` ok, `1` fatal error, `2` `index` completed with partial per-file errors.
 
 ---
 

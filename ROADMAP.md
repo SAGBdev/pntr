@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.6 CLI diagnostic subcommands (`status`, `inspect`) & flags
-- **Files:** `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`, `README.md`
-- **Scope:** Add `pntr status <dir>` (dry-run drift report showing added/modified/deleted counts without loading ONNX), `pntr inspect <dir-or-file>` (prints header metadata, model, stats, scanned/error files, and container integrity check), `--quiet`, `--json`, and documented exit codes (`0` ok, `1` fatal error, `2` indexed with partial file errors).
-- **Done when:** Both subcommands and flags work end-to-end with unit tests and concise usage docs in `README.md`.
-
 ### 1.7 CLI `--offline`, `--threads`, and download error UX
 - **Files:** `indexer/src/pntr/embedder.py`, `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`
 - **Scope:** Add `--offline` (`local_files_only=True` in `hf_hub_download`) and `--threads <n>` (`ort.SessionOptions().intra_op_num_threads`) to `pntr index`. Catch Hugging Face network/cache errors and print a concise, actionable message instead of a raw traceback.
