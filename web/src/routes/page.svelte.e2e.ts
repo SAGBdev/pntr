@@ -159,6 +159,16 @@ test('empty state renders folder picker and uvx command', async ({ page }) => {
 			'uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index <folder>'
 		)
 	).toBeVisible();
+
+	await page.getByRole('button', { name: 'Using a local clone? Switch to ./indexer' }).click();
+	await expect(page.getByText('uvx --from ./indexer pntr index <folder>')).toBeVisible();
+
+	await page.getByRole('button', { name: 'No local clone? Switch to GitHub command' }).click();
+	await expect(
+		page.getByText(
+			'uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index <folder>'
+		)
+	).toBeVisible();
 });
 
 test('missing .pntr state detects PDFs and shows index command', async ({ page }) => {

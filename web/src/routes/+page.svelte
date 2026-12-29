@@ -47,7 +47,7 @@
 	const THEME_STORAGE_KEY = 'pntr-theme';
 	const INDEX_COMMAND_PREFIX =
 		'uvx --from "git+https://github.com/SAGBdev/pntr#subdirectory=indexer" pntr index';
-	const INDEX_COMMAND = `${INDEX_COMMAND_PREFIX} <folder>`;
+	const LOCAL_INDEX_COMMAND_PREFIX = 'uvx --from ./indexer pntr index';
 	const SEARCH_PLACEHOLDER = 'Search text, "exact phrase", or /regex/';
 	const DEFAULT_SEARCH_LIMIT = 50;
 	const SEMANTIC_CANDIDATE_LIMIT = 25;
@@ -90,6 +90,7 @@
 
 	let copiedKey = $state<string | null>(null);
 	let commandCopied = $state(false);
+	let useLocalClone = $state(false);
 	let uiNotice = $state<string | null>(null);
 	let waitingWorker = $state<ServiceWorker | null>(null);
 	const updateAvailable = $derived(waitingWorker !== null);
@@ -199,8 +200,11 @@
 		return 'Regex matches JavaScript regular expressions directly against raw page text.';
 	});
 
+	const activeCommandPrefix = $derived(
+		useLocalClone ? LOCAL_INDEX_COMMAND_PREFIX : INDEX_COMMAND_PREFIX
+	);
 	const indexCommand = $derived(
-		folder?.name ? `${INDEX_COMMAND_PREFIX} "${folder.name}"` : INDEX_COMMAND
+		folder?.name ? `${activeCommandPrefix} "${folder.name}"` : `${activeCommandPrefix} <folder>`
 	);
 
 	const displayHits = $derived(
@@ -952,11 +956,13 @@
 				{savedFolder}
 				{supportsDirectoryPicker}
 				{isReopeningFolder}
-				indexCommand={INDEX_COMMAND}
+				{indexCommand}
 				{commandCopied}
+				{useLocalClone}
 				onOpenPicker={() => void handleDirectoryPicker()}
 				onReopenSaved={() => void reopenSavedFolder(true)}
 				onCopyCommand={() => void copyCommand()}
+				onToggleLocalClone={() => (useLocalClone = !useLocalClone)}
 			/>
 		{:else if appState === 'missing-index'}
 			<EmptyState
@@ -967,9 +973,11 @@
 				{isReopeningFolder}
 				{indexCommand}
 				{commandCopied}
+				{useLocalClone}
 				onOpenPicker={() => void handleDirectoryPicker()}
 				onReopenSaved={() => void reopenSavedFolder(true)}
 				onCopyCommand={() => void copyCommand()}
+				onToggleLocalClone={() => (useLocalClone = !useLocalClone)}
 			/>
 		{:else if appState === 'schema-mismatch' && parsedPointer?.status === 'schema_mismatch'}
 			<EmptyState
@@ -981,9 +989,11 @@
 				reason={parsedPointer.reason}
 				{indexCommand}
 				{commandCopied}
+				{useLocalClone}
 				onOpenPicker={() => void handleDirectoryPicker()}
 				onReopenSaved={() => void reopenSavedFolder(true)}
 				onCopyCommand={() => void copyCommand()}
+				onToggleLocalClone={() => (useLocalClone = !useLocalClone)}
 			/>
 		{:else if appState === 'invalid-index' && parsedPointer?.status === 'invalid'}
 			<EmptyState
@@ -995,9 +1005,11 @@
 				reason={parsedPointer.reason}
 				{indexCommand}
 				{commandCopied}
+				{useLocalClone}
 				onOpenPicker={() => void handleDirectoryPicker()}
 				onReopenSaved={() => void reopenSavedFolder(true)}
 				onCopyCommand={() => void copyCommand()}
+				onToggleLocalClone={() => (useLocalClone = !useLocalClone)}
 			/>
 		{:else if appState === 'loaded' && loadedIndex && folder}
 			{#if subjects.length > 0}
@@ -1061,9 +1073,11 @@
 			{semanticError}
 			{indexCommand}
 			{commandCopied}
+			{useLocalClone}
 			{canReloadFolder}
 			{isReloadingFolder}
 			onCopyCommand={() => void copyCommand()}
+			onToggleLocalClone={() => (useLocalClone = !useLocalClone)}
 			onReloadFolder={() => void reloadActiveFolder()}
 			onRetrySemantic={retrySemanticWorker}
 		/>

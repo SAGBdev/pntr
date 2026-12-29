@@ -10,9 +10,11 @@
 		reason?: string;
 		indexCommand: string;
 		commandCopied: boolean;
+		useLocalClone: boolean;
 		onOpenPicker: () => void;
 		onReopenSaved: () => void;
 		onCopyCommand: () => void;
+		onToggleLocalClone: () => void;
 	}
 
 	let {
@@ -24,9 +26,11 @@
 		reason = '',
 		indexCommand,
 		commandCopied,
+		useLocalClone,
 		onOpenPicker,
 		onReopenSaved,
-		onCopyCommand
+		onCopyCommand,
+		onToggleLocalClone
 	}: Props = $props();
 
 	const isAlert = $derived(viewState === 'schema-mismatch' || viewState === 'invalid-index');
@@ -112,6 +116,16 @@
 					{commandCopied ? 'Copied' : 'Copy command'}
 				</button>
 			</div>
+			<button
+				type="button"
+				class="cmd-alt-link"
+				aria-pressed={useLocalClone}
+				onclick={onToggleLocalClone}
+			>
+				{useLocalClone
+					? 'No local clone? Switch to GitHub command'
+					: 'Using a local clone? Switch to ./indexer'}
+			</button>
 		</div>
 	</article>
 

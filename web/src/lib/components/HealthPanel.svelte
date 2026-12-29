@@ -17,9 +17,11 @@
 		semanticError: string | null;
 		indexCommand: string;
 		commandCopied: boolean;
+		useLocalClone: boolean;
 		canReloadFolder: boolean;
 		isReloadingFolder: boolean;
 		onCopyCommand: () => void;
+		onToggleLocalClone: () => void;
 		onReloadFolder: () => void;
 		onRetrySemantic: () => void;
 	}
@@ -38,9 +40,11 @@
 		semanticError,
 		indexCommand,
 		commandCopied,
+		useLocalClone,
 		canReloadFolder,
 		isReloadingFolder,
 		onCopyCommand,
+		onToggleLocalClone,
 		onReloadFolder,
 		onRetrySemantic
 	}: Props = $props();
@@ -158,6 +162,16 @@
 								{commandCopied ? 'Copied' : 'Copy'}
 							</button>
 						</div>
+						<button
+							type="button"
+							class="cmd-alt-link"
+							aria-pressed={useLocalClone}
+							onclick={onToggleLocalClone}
+						>
+							{useLocalClone
+								? 'No local clone? Switch to GitHub command'
+								: 'Using a local clone? Switch to ./indexer'}
+						</button>
 						{#if canReloadFolder}
 							<button
 								type="button"

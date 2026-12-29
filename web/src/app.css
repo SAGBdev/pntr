@@ -363,6 +363,25 @@
 		background-color: var(--surface-control-hover);
 	}
 
+	.cmd-alt-link {
+		justify-self: start;
+		border: 0;
+		padding: 0;
+		background: none;
+		color: var(--fg-muted);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+		text-decoration-color: var(--border-strong);
+		transition: color var(--dur-fast) var(--ease-snappy);
+	}
+
+	.cmd-alt-link:hover {
+		color: var(--fg);
+		text-decoration-color: currentColor;
+	}
+
 	/* --- Inline Alert Banner --- */
 	.alert-banner {
 		display: flex;
