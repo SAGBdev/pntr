@@ -55,6 +55,22 @@ async function loadPipeline(
 	});
 }
 
+const OFFLINE_SEMANTIC_MESSAGE =
+	'Offline — lexical & regex ready; connect once to cache semantic model';
+const OFFLINE_ERROR_RE =
+	/failed to fetch|networkerror|network error|load failed|offline|enotfound|err_internet_disconnected|could not locate file/i;
+
+function classifyInitError(err: unknown): { message: string; code: 'offline' | 'error' } {
+	const rawMessage = err instanceof Error ? err.message : String(err);
+	const isOffline =
+		(typeof navigator !== 'undefined' && navigator.onLine === false) ||
+		OFFLINE_ERROR_RE.test(rawMessage);
+	if (isOffline) {
+		return { code: 'offline', message: OFFLINE_SEMANTIC_MESSAGE };
+	}
+	return { code: 'error', message: rawMessage };
+}
+
 async function handleInit(model: ModelSpec): Promise<void> {
 	if (extractor && loadedModel?.id === model.id) {
 		ctx.postMessage({ type: 'ready', device: loadedDevice });
@@ -84,9 +100,11 @@ async function handleInit(model: ModelSpec): Promise<void> {
 	} catch (err) {
 		extractor = null;
 		loadedModel = null;
+		const classified = classifyInitError(err);
 		ctx.postMessage({
 			type: 'error',
-			message: err instanceof Error ? err.message : String(err)
+			message: classified.message,
+			code: classified.code
 		});
 	}
 }

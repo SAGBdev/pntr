@@ -15,11 +15,6 @@ Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-wor
 - **Scope:** Add a per-search wall-clock time budget check across pages in `searchRegex()` (e.g., 250 ms) that stops scanning and returns partial results with a clear warning in `error` if a pathological pattern stalls, and reject obviously empty/invalid patterns cleanly.
 - **Done when:** Slow regex queries abort gracefully instead of hanging the tab, returning a clear warning, with unit test coverage.
 
-### 1.14 Worker crash recovery & offline ONNX retry UX
-- **Files:** `web/src/lib/worker/embed-client.ts`, `web/src/lib/worker/embed.worker.ts`, `web/src/routes/+page.svelte`, `web/src/lib/components/HealthPanel.svelte`
-- **Scope:** Detect offline/network failures during ONNX model fetch and display a friendly status ("Offline — lexical & regex ready; connect once to cache semantic model"). Add a **Retry** button in `HealthPanel` when `semanticState === 'error'` that cleanly disposes and re-initializes the worker.
-- **Done when:** Users can recover from offline start or worker errors via Retry without reloading the page or re-picking the folder.
-
 ### 1.15 Service Worker precache optimization & update prompt
 - **Files:** `web/src/service-worker/index.ts`, `web/src/routes/+page.svelte`
 - **Scope:** Hoist `precacheSet` out of the `fetch` handler so it is computed once instead of on every request. Avoid surprising mid-session `skipWaiting()` reloads—surface a subtle "Update available — Reload" action when a new SW version is waiting, and verify offline reload under `/pntr/` subpath.

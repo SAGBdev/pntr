@@ -18,7 +18,7 @@ export type WorkerResponse =
 	| EmbedProgressEvent
 	| { type: 'ready'; device: EmbedDevice }
 	| { type: 'embedding'; id: number; vector: Float32Array; elapsedMs: number }
-	| { type: 'error'; id?: number; message: string };
+	| { type: 'error'; id?: number; message: string; code?: 'offline' | 'error' };
 
 export interface EmbedResult {
 	vector: Float32Array;
@@ -46,6 +46,7 @@ export class EmbedClient {
 	public status: EmbedClientStatus = 'idle';
 	public device: EmbedDevice | null = null;
 	public error: string | null = null;
+	public isOfflineError = false;
 
 	onProgress(listener: EmbedProgressListener): () => void {
 		this.progressListeners.add(listener);
@@ -66,6 +67,7 @@ export class EmbedClient {
 
 		this.status = 'loading';
 		this.error = null;
+		this.isOfflineError = false;
 		this.activeModelId = model.id;
 
 		const worker = new Worker(new URL('./embed.worker.ts', import.meta.url), { type: 'module' });
@@ -82,6 +84,10 @@ export class EmbedClient {
 
 		worker.addEventListener('error', (event) => {
 			this.failAll(new Error(event.message || 'Embedding worker failed unexpectedly.'));
+		});
+
+		worker.addEventListener('messageerror', () => {
+			this.failAll(new Error('Embedding worker message failed.'));
 		});
 
 		const request: WorkerRequest = { type: 'init', model };
@@ -129,6 +135,7 @@ export class EmbedClient {
 		this.status = 'idle';
 		this.device = null;
 		this.error = null;
+		this.isOfflineError = false;
 		this.activeModelId = null;
 	}
 
@@ -170,6 +177,7 @@ export class EmbedClient {
 				}
 				return;
 			}
+			this.isOfflineError = msg.code === 'offline';
 			this.failAll(err);
 		}
 	}
@@ -177,6 +185,11 @@ export class EmbedClient {
 	private failAll(err: Error): void {
 		this.status = 'error';
 		this.error = err.message;
+
+		if (this.worker) {
+			this.worker.terminate();
+			this.worker = null;
+		}
 
 		if (this.rejectInit) {
 			const reject = this.rejectInit;

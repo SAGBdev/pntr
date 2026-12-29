@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Formal `shared/models.schema.json` (linked from `shared/models.json` and `indexer/src/pntr/models.json`) with schema validation in `test_models.py`.
 - Displayed optional per-file `files[].error` reasons in the `HealthPanel` extraction errors drawer.
 - Added one-click **Reload** folder actions in `FolderControl` and the `HealthPanel` drift popover (Chromium `FileSystemDirectoryHandle`), preserving the active query and valid subject filter.
+- Added offline/network detection for ONNX model loading with a friendly status message and **Retry** worker recovery in `HealthPanel`.
 
 ### Changed
 - Single-sourced `INDEXER_VERSION` from `importlib.metadata.version("pntr")` with an uninstalled fallback (`0.0.0+unknown`).

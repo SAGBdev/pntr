@@ -21,6 +21,7 @@
 		isReloadingFolder: boolean;
 		onCopyCommand: () => void;
 		onReloadFolder: () => void;
+		onRetrySemantic: () => void;
 	}
 
 	let {
@@ -40,8 +41,13 @@
 		canReloadFolder,
 		isReloadingFolder,
 		onCopyCommand,
-		onReloadFolder
+		onReloadFolder,
+		onRetrySemantic
 	}: Props = $props();
+
+	const isOfflineSemantic = $derived(
+		semanticState === 'error' && Boolean(semanticError?.startsWith('Offline'))
+	);
 
 	const modelStateLabel = $derived.by(() => {
 		if (semanticState === 'warming-up') {
@@ -49,7 +55,7 @@
 		}
 		if (semanticState === 'ready') return `ready (${semanticDevice})`;
 		if (semanticState === 'unsupported') return 'unsupported';
-		if (semanticState === 'error') return 'unavailable';
+		if (semanticState === 'error') return isOfflineSemantic ? 'offline' : 'unavailable';
 		return 'idle';
 	});
 
@@ -94,6 +100,15 @@
 					{commandCopied ? 'Copied' : 'Copy command'}
 				</button>
 			</div>
+		</div>
+	{:else if semanticState === 'error' && semanticError}
+		<div
+			class="alert-banner footer-mismatch"
+			data-tone={isOfflineSemantic ? 'warn' : 'error'}
+			role="status"
+		>
+			<p>{semanticError}</p>
+			<button type="button" class="btn btn-sm" onclick={onRetrySemantic}>Retry</button>
 		</div>
 	{/if}
 

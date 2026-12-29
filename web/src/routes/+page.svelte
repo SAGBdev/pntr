@@ -55,6 +55,8 @@
 	const SEMANTIC_MAX_DROP = 0.08;
 	const HYBRID_LEXICAL_WEIGHT = 1.4;
 	const SEMANTIC_DEBOUNCE_MS = 300;
+	const OFFLINE_SEMANTIC_MESSAGE =
+		'Offline — lexical & regex ready; connect once to cache semantic model';
 
 	let theme = $state<'dark' | 'light'>('dark');
 
@@ -358,9 +360,26 @@
 				if (embedClient !== client) return;
 				if (err instanceof DOMException && err.name === 'AbortError') return;
 				semanticState = 'error';
-				semanticError = err instanceof Error ? err.message : String(err);
-				semanticStatusText = `Semantic unavailable: ${semanticError}`;
+				const isOffline =
+					client.isOfflineError || (typeof navigator !== 'undefined' && navigator.onLine === false);
+				if (isOffline) {
+					semanticError = OFFLINE_SEMANTIC_MESSAGE;
+					semanticStatusText = OFFLINE_SEMANTIC_MESSAGE;
+				} else {
+					semanticError = err instanceof Error ? err.message : String(err);
+					semanticStatusText = `Semantic unavailable: ${semanticError}`;
+				}
 			});
+	}
+
+	function retrySemanticWorker(): void {
+		const index = loadedIndex;
+		if (!index || !index.modelSupported || !index.modelSpec) return;
+		if (embedClient) {
+			embedClient.dispose();
+			embedClient = null;
+		}
+		startSemanticWorker(index);
 	}
 
 	async function applyLoadedFolder(
@@ -946,6 +965,7 @@
 			{isReloadingFolder}
 			onCopyCommand={() => void copyCommand()}
 			onReloadFolder={() => void reloadActiveFolder()}
+			onRetrySemantic={retrySemanticWorker}
 		/>
 	{/if}
 </div>
