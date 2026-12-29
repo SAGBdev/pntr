@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to `pntr` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Self-contained `ROADMAP.md`, `CHANGELOG.md`, and updated `AGENTS.md` defining Task Mode and Release Mode workflows toward `v1.0.0`.
+
+## [0.2.0] - 2026-12-28
+
+### Added
+- Compact bento-grid light/dark UI with self-hosted Atkinson Hyperlegible variable fonts (`web/`).
+- Keyboard navigation (`/` focus, `↑`/`↓` result selection, `Enter` open PDF, `C` copy citation, `Escape` clear/blur).
+- Last-opened folder persistence via IndexedDB (`FileSystemDirectoryHandle` with 1-click Reopen/Forget on Chromium).
+- Explicit search mode switcher (`Auto`, `Hybrid`, `Lexical`, `Regex`), live ONNX status indicators, and color-coded per-result match badges with similarity percentages.
+- Page-area hints (`Top` / `Middle` / `Bottom`) and `#page=N&view=FitH[,<top>]` PDF opening.
+- GitHub Actions CI and GitHub Pages static deployment workflows, plus offline Service Worker caching.
+
+### Changed
+- Renamed project, CLI, and binary index container format to `pntr` / `.pntr`.
+- Routed `q8`/int8 quantized ONNX models directly to WASM SIMD to avoid WebGPU CPU-fallback overhead.
+- Improved hybrid search ranking with 300 ms semantic debounce, ES/EN stopword filtering in BM25, 3+ char prefix matching, semantic relevance cutoffs, and lexical-weighted RRF.
+
+## [0.1.0] - 2026-12-25
+
+### Added
+- Initial `.pntr` v1 binary container format (24-byte preamble, uncompressed JSON header, gzipped JSON payload, 4-byte aligned per-vector symmetric `int8` vectors).
+- One-shot Python CLI indexer (`indexer/`) using PyMuPDF, ONNX Runtime, and `Xenova/multilingual-e5-small` with incremental `(file_size, fast_hash)` reuse and atomic writes.
+- Static Svelte 5 web reader (`web/`) with zero-copy `.pntr` parsing, custom BM25, regex, ONNX Web Worker semantic search, drift detection, and scanned-PDF warnings.
+- Python-vs-JS ONNX embedding parity verification scripts (`fixtures/`).
