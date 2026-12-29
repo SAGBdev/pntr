@@ -11,6 +11,7 @@
 		isReloadingFolder: boolean;
 		folderError: string | null;
 		theme: 'dark' | 'light';
+		updateAvailable: boolean;
 		fileInputEl?: HTMLInputElement | null;
 		onOpenPicker: () => void;
 		onReopenSaved: () => void;
@@ -18,6 +19,7 @@
 		onForgetSaved: () => void;
 		onFileInputChange: (event: Event) => void;
 		onToggleTheme: () => void;
+		onApplyUpdate: () => void;
 	}
 
 	let {
@@ -29,13 +31,15 @@
 		isReloadingFolder,
 		folderError,
 		theme,
+		updateAvailable,
 		fileInputEl = $bindable(null),
 		onOpenPicker,
 		onReopenSaved,
 		onReloadFolder,
 		onForgetSaved,
 		onFileInputChange,
-		onToggleTheme
+		onToggleTheme,
+		onApplyUpdate
 	}: Props = $props();
 </script>
 
@@ -74,6 +78,13 @@
 				</span>
 			</button>
 		</li>
+
+		{#if updateAvailable}
+			<li class="update-pill" role="status">
+				<span class="mono">Update available</span>
+				<button type="button" class="btn btn-accent btn-sm" onclick={onApplyUpdate}>Reload</button>
+			</li>
+		{/if}
 	</menu>
 
 	<div class="brand">
@@ -204,6 +215,14 @@
 
 	.header-error {
 		flex-basis: 100%;
+	}
+
+	.update-pill {
+		gap: var(--space-2);
+		font-size: var(--text-xs);
+		color: var(--fg-muted);
+		padding-inline-start: var(--space-2);
+		border-inline-start: 1px solid var(--border);
 	}
 
 	@media (min-width: 48rem) {

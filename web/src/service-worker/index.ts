@@ -18,14 +18,23 @@ function getPrecacheUrls(): string[] {
 	return [...urls];
 }
 
+const PRECACHE_URLS = getPrecacheUrls();
+const PRECACHE_SET = new Set(PRECACHE_URLS);
+
 self.addEventListener('install', (event) => {
 	event.waitUntil(
 		(async () => {
 			const cache = await caches.open(CACHE_NAME);
-			await cache.addAll(getPrecacheUrls());
-			await self.skipWaiting();
+			await cache.addAll(PRECACHE_URLS);
 		})()
 	);
+});
+
+self.addEventListener('message', (event) => {
+	const data = event.data as unknown;
+	if (typeof data === 'object' && data !== null && 'type' in data && data.type === 'SKIP_WAITING') {
+		void self.skipWaiting();
+	}
 });
 
 self.addEventListener('activate', (event) => {
@@ -49,8 +58,7 @@ self.addEventListener('fetch', (event) => {
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;
 
-	const precacheSet = new Set(getPrecacheUrls());
-	if (precacheSet.has(url.href)) {
+	if (PRECACHE_SET.has(url.href)) {
 		event.respondWith(
 			(async () => {
 				const cache = await caches.open(CACHE_NAME);

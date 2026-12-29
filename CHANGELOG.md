@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Single-sourced `INDEXER_VERSION` from `importlib.metadata.version("pntr")` with an uninstalled fallback (`0.0.0+unknown`).
 - Skipped serializing and rewriting `.pntr` on no-op runs (printing an "Up to date" summary) to preserve file bytes and mtime.
 - Switched web reader drift hashing in `detectDrift()` to bounded concurrency (`6` files in flight) with `AbortSignal` cancellation on folder switches.
+- Hoisted the Service Worker precache set to module scope and replaced automatic `skipWaiting()` with a subtle **Update available — Reload** header prompt.
 
 ### Fixed
 - Isolated per-file hashing/read errors in the indexer, explicitly detected password-protected PDFs, and persisted optional `files[].error` reasons in `.pntr`.

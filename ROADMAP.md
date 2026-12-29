@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.15 Service Worker precache optimization & update prompt
-- **Files:** `web/src/service-worker/index.ts`, `web/src/routes/+page.svelte`
-- **Scope:** Hoist `precacheSet` out of the `fetch` handler so it is computed once instead of on every request. Avoid surprising mid-session `skipWaiting()` reloads—surface a subtle "Update available — Reload" action when a new SW version is waiting, and verify offline reload under `/pntr/` subpath.
-- **Done when:** `precacheSet` is module-scoped, SW updates notify cleanly without breaking active sessions, and `pnpm --dir web build` succeeds cleanly.
-
 ### 1.16 Clipboard & popup-blocker feedback
 - **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/ResultRow.svelte`
 - **Scope:** Stop silently swallowing `navigator.clipboard.writeText` errors (provide an inline fallback or brief error feedback) and detect `window.open(...) === null` in `openPdfHit()` to show a non-intrusive notice if the browser blocked the PDF tab.

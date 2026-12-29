@@ -90,6 +90,8 @@
 
 	let copiedKey = $state<string | null>(null);
 	let commandCopied = $state(false);
+	let waitingWorker = $state<ServiceWorker | null>(null);
+	const updateAvailable = $derived(waitingWorker !== null);
 
 	let searchInputEl = $state<HTMLInputElement | null>(null);
 	let fileInputEl = $state<HTMLInputElement | null>(null);
@@ -103,6 +105,7 @@
 	let semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let cmdCopyTimer: ReturnType<typeof setTimeout> | null = null;
+	let reloadOnControllerChange = false;
 
 	const supportsDirectoryPicker = $derived(
 		typeof window !== 'undefined' &&
@@ -295,6 +298,18 @@
 		activeHitIndex = -1;
 	}
 
+	function handleControllerChange(): void {
+		if (!reloadOnControllerChange) return;
+		reloadOnControllerChange = false;
+		window.location.reload();
+	}
+
+	function applyServiceWorkerUpdate(): void {
+		if (!waitingWorker) return;
+		reloadOnControllerChange = true;
+		waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+	}
+
 	onMount(() => {
 		try {
 			const stored = localStorage.getItem(THEME_STORAGE_KEY);
@@ -303,6 +318,30 @@
 			}
 		} catch {
 			// Ignore storage errors.
+		}
+
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+			void navigator.serviceWorker
+				.getRegistration()
+				.then((reg) => {
+					if (!reg) return;
+					if (reg.waiting && navigator.serviceWorker.controller) {
+						waitingWorker = reg.waiting;
+					}
+					reg.addEventListener('updatefound', () => {
+						const installing = reg.installing;
+						if (!installing) return;
+						installing.addEventListener('statechange', () => {
+							if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+								waitingWorker = reg.waiting ?? installing;
+							}
+						});
+					});
+				})
+				.catch(() => {
+					// Ignore SW registration inspection errors.
+				});
 		}
 
 		if (!supportsDirectoryPicker) return;
@@ -321,6 +360,9 @@
 		cleanupResources();
 		if (copyTimer) clearTimeout(copyTimer);
 		if (cmdCopyTimer) clearTimeout(cmdCopyTimer);
+		if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+			navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+		}
 	});
 
 	function startSemanticWorker(index: ParsedPointerOk): void {
@@ -830,6 +872,7 @@
 		{isReloadingFolder}
 		{folderError}
 		{theme}
+		{updateAvailable}
 		bind:fileInputEl
 		onOpenPicker={() => void handleDirectoryPicker()}
 		onReopenSaved={() => void reopenSavedFolder(true)}
@@ -837,6 +880,7 @@
 		onForgetSaved={() => void forgetSavedFolder()}
 		onFileInputChange={(e: Event) => void handleFileInputChange(e)}
 		onToggleTheme={toggleTheme}
+		onApplyUpdate={applyServiceWorkerUpdate}
 	/>
 
 	<main
