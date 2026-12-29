@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.8 Formalize `shared/models.schema.json`
-- **Files:** `shared/models.schema.json`, `shared/models.json`, `indexer/src/pntr/models.json`, `indexer/tests/test_models.py`
-- **Scope:** Create `shared/models.schema.json` matching the `SPEC.md` model registry contract, link it via `"$schema"` if appropriate (keeping `shared/models.json` and `indexer/src/pntr/models.json` byte-equal), and validate all registry entries against required fields/types in `test_models.py`.
-- **Done when:** Schema file exists and `pytest` validates `models.json` against every required field, type, and enum constraint.
-
 ### 1.10 Surface per-file extraction error reasons in `HealthPanel`
 - **Files:** `web/src/lib/pointer.ts`, `web/src/lib/components/HealthPanel.svelte`
 - **Scope:** Add optional `error?: string` to `PointerFileEntry` and render the reason next to each failed filename inside the `HealthPanel` extraction errors drawer when present.

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Repeatable CLI-only `--exclude <glob>` option and shared `.pntrignore` support across indexer discovery and web drift detection (zero-dep glob subset: `#` comments, `*`/`?`/`**`, trailing `/`).
 - CLI `status` and `inspect` subcommands, per-subcommand `--quiet` / `--json` flags, and documented exit codes (`0` ok, `1` fatal error, `2` partial file errors on `index`).
 - CLI `--offline` and `--threads <n>` flags on `pntr index`, with actionable Hugging Face cache/network error messages.
+- Formal `shared/models.schema.json` (linked from `shared/models.json` and `indexer/src/pntr/models.json`) with schema validation in `test_models.py`.
 
 ### Changed
 - Single-sourced `INDEXER_VERSION` from `importlib.metadata.version("pntr")` with an uninstalled fallback (`0.0.0+unknown`).

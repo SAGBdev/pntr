@@ -1,4 +1,5 @@
 {
+  "$schema": "./models.schema.json",
   "default_model": "multilingual-e5-small",
   "models": {
     "multilingual-e5-small": {

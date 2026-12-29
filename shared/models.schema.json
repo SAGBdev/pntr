@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/SAGBdev/pntr/shared/models.schema.json",
+  "title": "pntr Curated Model Registry",
+  "description": "Single source of truth for ONNX embedding models supported by the pntr indexer and web reader.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["default_model", "models"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "default_model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "models": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/modelSpec"
+      }
+    }
+  },
+  "$defs": {
+    "modelSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "hf_repo",
+        "onnx_file",
+        "license",
+        "dtype",
+        "dims",
+        "max_tokens",
+        "pooling",
+        "normalize",
+        "prefixes",
+        "languages",
+        "approx_size_mb"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["onnx-local"]
+        },
+        "hf_repo": {
+          "type": "string",
+          "minLength": 1
+        },
+        "onnx_file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dtype": {
+          "type": "string",
+          "enum": ["fp32", "fp16", "q8", "int8", "uint8"]
+        },
+        "dims": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pooling": {
+          "type": "string",
+          "enum": ["mean", "cls"]
+        },
+        "normalize": {
+          "type": "boolean"
+        },
+        "prefixes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["query", "passage"],
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "passage": {
+              "type": "string"
+            }
+          }
+        },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "approx_size_mb": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}
