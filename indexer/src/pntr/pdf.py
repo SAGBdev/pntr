@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import sys
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,7 +39,11 @@ def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
     root_resolved = root.resolve()
     discovered: list[tuple[str, Path]] = []
 
-    for dirpath, dirnames, filenames in os.walk(root_resolved):
+    def _on_walk_error(exc: OSError) -> None:
+        target = exc.filename or str(root_resolved)
+        print(f"Warning: skipping unreadable directory {target}: {exc}", file=sys.stderr)
+
+    for dirpath, dirnames, filenames in os.walk(root_resolved, onerror=_on_walk_error):
         # Prune hidden directories (including .pntr if ever a directory) in-place.
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
 
@@ -49,10 +55,19 @@ def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
                 continue
 
             abs_path = current_dir / filename
-            if not abs_path.is_file():
+            try:
+                if abs_path.is_symlink() and not abs_path.exists():
+                    print(f"Warning: skipping broken symlink {abs_path}", file=sys.stderr)
+                    continue
+                if not abs_path.is_file():
+                    continue
+            except OSError as exc:
+                print(f"Warning: skipping inaccessible path {abs_path}: {exc}", file=sys.stderr)
                 continue
 
-            rel_posix = abs_path.relative_to(root_resolved).as_posix()
+            rel_posix = unicodedata.normalize(
+                "NFC", abs_path.relative_to(root_resolved).as_posix()
+            )
             discovered.append((rel_posix, abs_path))
 
     discovered.sort(key=lambda item: item[0])

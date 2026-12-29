@@ -47,7 +47,7 @@ function comparePaths(a: string, b: string): number {
 }
 
 export function normalizePosixPath(path: string): string {
-	let normalized = path.replaceAll('\\', '/');
+	let normalized = path.replaceAll('\\', '/').normalize('NFC');
 	while (normalized.startsWith('./') || normalized.startsWith('/')) {
 		normalized = normalized.startsWith('./') ? normalized.slice(2) : normalized.slice(1);
 	}
@@ -131,7 +131,7 @@ export async function loadFromDirectoryHandle(
 
 			if (entryName.toLowerCase().endsWith('.pdf')) {
 				const file = await entry.getFile();
-				pdfs.push({ path: relPath, size: file.size, file });
+				pdfs.push({ path: normalizePosixPath(relPath), size: file.size, file });
 			}
 		}
 	}

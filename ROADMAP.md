@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.4 Windows/Linux path normalization & filesystem edge cases
-- **Files:** `indexer/src/pntr/pdf.py`, `indexer/tests/test_pdf_chunking.py`
-- **Scope:** Pass `onerror` to `os.walk` so unreadable subdirectories warn to stderr instead of silently skipping; guard against broken symlinks; normalize relative POSIX paths to Unicode `NFC` so accented folder/file names (e.g., `Física/`, `Álgebra/`) never trigger false drift across macOS, Linux, and Windows.
-- **Done when:** NFD vs NFC paths normalize identically to NFC, unreadable dirs log a warning without crashing, and unit tests verify both.
-
 ### 1.5 Exclude patterns & `.pntrignore` support
 - **Files:** `indexer/src/pntr/pdf.py`, `indexer/src/pntr/cli.py`, `web/src/lib/folder.ts`, `indexer/tests/test_cli.py`, `web/src/lib/folder.test.ts`
 - **Scope:** Support `--exclude <glob>` (repeatable) and an optional root `.pntrignore` file (gitignore-style lines, comments `#`, blank lines) during PDF discovery. Teach `web/src/lib/folder.ts` to read `.pntrignore` if present in the folder so excluded PDFs are not reported as false drift.

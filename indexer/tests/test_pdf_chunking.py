@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -57,6 +59,45 @@ def test_discover_pdfs_filters_and_sorts_posix(tmp_path: Path) -> None:
     assert [rel for rel, _ in found] == ["b.PDF", "sub/nested/a.pdf"]
     assert all("\\" not in rel for rel, _ in found)
     assert all(p.is_file() for _, p in found)
+
+
+def test_discover_pdfs_normalizes_nfc(tmp_path: Path) -> None:
+    nfd_dir = tmp_path / unicodedata.normalize("NFD", "Física")
+    nfd_file = nfd_dir / unicodedata.normalize("NFD", "Álgebra.pdf")
+    _write_text_pdf(nfd_file, ["Contenido"])
+
+    found = discover_pdfs(tmp_path)
+    assert len(found) == 1
+    rel_path, _ = found[0]
+    expected_nfc = unicodedata.normalize("NFC", "Física/Álgebra.pdf")
+    assert rel_path == expected_nfc
+    assert unicodedata.is_normalized("NFC", rel_path)
+
+
+def test_discover_pdfs_skips_broken_symlinks_and_warns_on_unreadable_dirs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write_text_pdf(tmp_path / "good.pdf", ["ok"])
+    broken = tmp_path / "broken.pdf"
+    broken.symlink_to(tmp_path / "does-not-exist.pdf")
+
+    real_walk = os.walk
+
+    def fake_walk(top: Path, onerror=None, **kwargs):
+        if onerror is not None:
+            onerror(PermissionError(13, "Permission denied", str(tmp_path / "secret")))
+        yield from real_walk(top, onerror=onerror, **kwargs)
+
+    monkeypatch.setattr(os, "walk", fake_walk)
+
+    found = discover_pdfs(tmp_path)
+    assert [rel for rel, _ in found] == ["good.pdf"]
+    stderr = capsys.readouterr().err
+    assert "broken symlink" in stderr
+    assert "unreadable directory" in stderr
+    assert "secret" in stderr
 
 
 @pytest.mark.parametrize("size", [0, 1024, FAST_HASH_FULL_LIMIT])

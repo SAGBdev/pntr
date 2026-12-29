@@ -34,6 +34,13 @@ describe('path helpers', () => {
 		expect(normalizePosixPath('//./Algebra/tp1.pdf')).toBe('Algebra/tp1.pdf');
 	});
 
+	it('normalizes NFD accented paths to NFC', () => {
+		const nfd = 'Física/Álgebra.pdf'.normalize('NFD');
+		const nfc = 'Física/Álgebra.pdf'.normalize('NFC');
+		expect(nfd).not.toBe(nfc);
+		expect(normalizePosixPath(nfd)).toBe(nfc);
+	});
+
 	it('ignores hidden files, hidden dirs, and desktop.ini except root .pntr', () => {
 		expect(isHiddenOrIgnored('.pntr')).toBe(false);
 		expect(isHiddenOrIgnored('Fisica/.pntr')).toBe(true);
@@ -162,6 +169,32 @@ describe('detectDrift & extractSubjects', () => {
 		});
 
 		expect(extractSubjects(payload.files)).toEqual(['Algebra', 'Fisica', 'Historia']);
+	});
+
+	it('reports zero drift between NFD folder files and NFC pointer entries', async () => {
+		const nfcPath = 'Física/Álgebra.pdf'.normalize('NFC');
+		const nfdPath = 'Física/Álgebra.pdf'.normalize('NFD');
+		const file = makeFile('Álgebra.pdf'.normalize('NFD'), 'same-content', `Uni/${nfdPath}`);
+		const hash = await computeFastHash(file);
+
+		const payload: PointerPayload = {
+			files: [
+				{
+					path: nfcPath,
+					size: file.size,
+					fast_hash: hash,
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			pages: [],
+			chunks: []
+		};
+
+		const folder = loadFromFileList([file]);
+		const drift = await detectDrift(folder, payload);
+		expect(drift).toEqual({ added: [], modified: [], deleted: [] });
 	});
 });
 
