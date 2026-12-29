@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import struct
+import tomllib
+from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from pntr import container
 from pntr.container import (
     CONTAINER_VERSION,
     FLAG_PAYLOAD_GZIP,
     FLAG_VECTORS_PRESENT,
+    INDEXER_VERSION,
     MAGIC,
     PREAMBLE_STRUCT,
+    _resolve_indexer_version,
     build_header,
     read_pointer,
     serialize_pointer,
@@ -130,3 +135,18 @@ def test_container_validation_errors(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="schema_version"):
         read_pointer(bad_schema)
+
+
+def test_indexer_version_matches_pyproject_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    pyproject_version = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))["project"]["version"]
+
+    assert INDEXER_VERSION == pyproject_version
+    header = build_header(get_model(), [], [], [])
+    assert header["indexer_version"] == pyproject_version
+
+    def _raise_not_found(_name: str) -> str:
+        raise PackageNotFoundError(_name)
+
+    monkeypatch.setattr(container, "version", _raise_not_found)
+    assert _resolve_indexer_version() == "0.0.0+unknown"

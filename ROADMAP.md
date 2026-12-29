@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.1 Single-source indexer version & `--version` flag
-- **Files:** `indexer/src/pntr/container.py`, `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`, `indexer/tests/test_container.py`
-- **Scope:** Replace hardcoded `INDEXER_VERSION` in `container.py` with `importlib.metadata.version("pntr")` (with a clean fallback when running uninstalled) and add `pntr --version` to `argparse`.
-- **Done when:** `pntr --version` prints the version from `pyproject.toml`, `header["indexer_version"]` matches `pyproject.toml` automatically, and unit tests cover both.
-
 ### 1.2 Skip rewriting `.pntr` on no-op runs
 - **Files:** `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`
 - **Scope:** When all discovered PDFs match existing `.pntr` `(path, size, fast_hash)` entries, no files were deleted, model config matches, and `--force` is false, skip serializing and writing `.pntr` so `generated_at` and file mtime do not churn sync tools (OneDrive, Syncthing, Google Drive).

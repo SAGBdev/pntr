@@ -9,6 +9,7 @@ import struct
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,14 @@ from .models import ModelSpec
 MAGIC = b"PNTR"
 CONTAINER_VERSION = 1
 SCHEMA_VERSION = 1
-INDEXER_VERSION = "0.2.0"
+def _resolve_indexer_version() -> str:
+    try:
+        return version("pntr")
+    except PackageNotFoundError:
+        return "0.0.0+unknown"
+
+
+INDEXER_VERSION = _resolve_indexer_version()
 FLAG_PAYLOAD_GZIP = 0b01
 FLAG_VECTORS_PRESENT = 0b10
 PREAMBLE_STRUCT = struct.Struct("<4sHHIIII")

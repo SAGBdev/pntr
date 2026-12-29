@@ -14,6 +14,7 @@ import numpy as np
 
 from .chunking import chunk_page
 from .container import (
+    INDEXER_VERSION,
     PointerData,
     build_header,
     read_pointer,
@@ -282,6 +283,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pntr",
         description="Build portable .pntr search indexes for PDF folders.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {INDEXER_VERSION}",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
