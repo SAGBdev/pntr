@@ -200,7 +200,11 @@
 						<p class="popover-title mono">{errorSummaryTitle}</p>
 						<ul class="file-list mono">
 							{#each errorFiles as file (file.path)}
-								<li>{file.path}</li>
+								<li>
+									<span>{file.path}</span>{#if file.error}<span class="error-reason">
+											— {file.error}
+										</span>{/if}
+								</li>
 							{/each}
 						</ul>
 					</div>
@@ -440,6 +444,10 @@
 
 	.file-list li {
 		overflow-wrap: anywhere;
+	}
+
+	.error-reason {
+		color: var(--status-error);
 	}
 
 	.footer-shortcuts {

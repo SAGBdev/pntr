@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.10 Surface per-file extraction error reasons in `HealthPanel`
-- **Files:** `web/src/lib/pointer.ts`, `web/src/lib/components/HealthPanel.svelte`
-- **Scope:** Add optional `error?: string` to `PointerFileEntry` and render the reason next to each failed filename inside the `HealthPanel` extraction errors drawer when present.
-- **Done when:** `.pntr` files with `error` strings display the reason in the drawer, and older `.pntr` files without `error` continue rendering cleanly.
-
 ### 1.11 One-click "Reload folder" after re-indexing
 - **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/FolderControl.svelte`, `web/src/lib/components/HealthPanel.svelte`
 - **Scope:** Retain the active `FileSystemDirectoryHandle` (Chromium) in memory so users can click **Reload** in the header or inside the drift popover to re-read `.pntr` and re-run drift detection in place without re-opening the OS folder picker.
