@@ -6,12 +6,15 @@
 		folder: LoadedFolder | null;
 		savedFolder: SavedFolderEntry | null;
 		supportsDirectoryPicker: boolean;
+		canReloadFolder: boolean;
 		isReopeningFolder: boolean;
+		isReloadingFolder: boolean;
 		folderError: string | null;
 		theme: 'dark' | 'light';
 		fileInputEl?: HTMLInputElement | null;
 		onOpenPicker: () => void;
 		onReopenSaved: () => void;
+		onReloadFolder: () => void;
 		onForgetSaved: () => void;
 		onFileInputChange: (event: Event) => void;
 		onToggleTheme: () => void;
@@ -21,12 +24,15 @@
 		folder,
 		savedFolder,
 		supportsDirectoryPicker,
+		canReloadFolder,
 		isReopeningFolder,
+		isReloadingFolder,
 		folderError,
 		theme,
 		fileInputEl = $bindable(null),
 		onOpenPicker,
 		onReopenSaved,
+		onReloadFolder,
 		onForgetSaved,
 		onFileInputChange,
 		onToggleTheme
@@ -40,10 +46,13 @@
 				{folder}
 				{savedFolder}
 				{supportsDirectoryPicker}
+				{canReloadFolder}
 				{isReopeningFolder}
+				{isReloadingFolder}
 				bind:fileInputEl
 				{onOpenPicker}
 				{onReopenSaved}
+				{onReloadFolder}
 				{onForgetSaved}
 				{onFileInputChange}
 			/>

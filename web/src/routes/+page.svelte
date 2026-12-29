@@ -60,7 +60,9 @@
 
 	let folder = $state<LoadedFolder | null>(null);
 	let savedFolder = $state<SavedFolderEntry | null>(null);
+	let activeDirectoryHandle = $state<FileSystemDirectoryHandle | null>(null);
 	let isReopeningFolder = $state(false);
+	let isReloadingFolder = $state(false);
 	let folderError = $state<string | null>(null);
 	let parsedPointer = $state<ParsedPointer | null>(null);
 	let drift = $state<DriftReport | null>(null);
@@ -104,6 +106,8 @@
 		typeof window !== 'undefined' &&
 			typeof (window as WindowWithPicker).showDirectoryPicker === 'function'
 	);
+
+	const canReloadFolder = $derived(supportsDirectoryPicker && activeDirectoryHandle !== null);
 
 	const loadedIndex = $derived<ParsedPointerOk | null>(
 		parsedPointer?.status === 'ok' ? parsedPointer : null
@@ -359,19 +363,28 @@
 			});
 	}
 
-	async function applyLoadedFolder(nextFolder: LoadedFolder): Promise<void> {
+	async function applyLoadedFolder(
+		nextFolder: LoadedFolder,
+		options?: { preserveSearch?: boolean }
+	): Promise<void> {
+		const preserveSearch = options?.preserveSearch ?? false;
+		const prevSubject = preserveSearch ? selectedSubject : null;
+
 		cleanupResources();
 		folder = nextFolder;
 		folderError = null;
 		parsedPointer = null;
 		drift = null;
-		selectedSubject = null;
+		if (!preserveSearch) {
+			selectedSubject = null;
+		}
 		hits = [];
 		totalMatches = 0;
 		searchError = null;
 		searchMs = null;
 
 		if (!nextFolder.pointerFile) {
+			selectedSubject = null;
 			return;
 		}
 
@@ -379,6 +392,7 @@
 		try {
 			buffer = await nextFolder.pointerFile.arrayBuffer();
 		} catch (err) {
+			selectedSubject = null;
 			parsedPointer = {
 				status: 'invalid',
 				reason: `Failed to read .pntr file: ${err instanceof Error ? err.message : String(err)}`
@@ -389,7 +403,14 @@
 		parsedPointer = parsed;
 
 		if (parsed.status !== 'ok') {
+			selectedSubject = null;
 			return;
+		}
+
+		if (preserveSearch) {
+			const nextSubjects = extractSubjects(parsed.payload.files);
+			selectedSubject =
+				prevSubject !== null && nextSubjects.includes(prevSubject) ? prevSubject : null;
 		}
 
 		bm25Index = new Bm25Index(parsed.payload);
@@ -430,6 +451,7 @@
 			folderError = null;
 			const handle = await picker({ mode: 'read' });
 			const loaded = await loadFromDirectoryHandle(handle);
+			activeDirectoryHandle = handle;
 			await applyLoadedFolder(loaded);
 			const persisted = await saveLastFolderHandle(handle);
 			if (persisted) {
@@ -455,6 +477,7 @@
 				return;
 			}
 			const loaded = await loadFromDirectoryHandle(target.handle);
+			activeDirectoryHandle = target.handle;
 			await applyLoadedFolder(loaded);
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -471,6 +494,27 @@
 		}
 	}
 
+	async function reloadActiveFolder(): Promise<void> {
+		const handle = activeDirectoryHandle;
+		if (!handle || isReloadingFolder) return;
+		isReloadingFolder = true;
+		folderError = null;
+		try {
+			const perm = await verifyReadPermission(handle, true);
+			if (perm !== 'granted') {
+				folderError = `Permission to read "${handle.name || 'folder'}" was not granted.`;
+				return;
+			}
+			const loaded = await loadFromDirectoryHandle(handle);
+			await applyLoadedFolder(loaded, { preserveSearch: true });
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			folderError = err instanceof Error ? err.message : String(err);
+		} finally {
+			isReloadingFolder = false;
+		}
+	}
+
 	async function forgetSavedFolder(): Promise<void> {
 		await clearLastFolderHandle();
 		savedFolder = null;
@@ -482,6 +526,7 @@
 		try {
 			folderError = null;
 			const loaded = loadFromFileList(input.files);
+			activeDirectoryHandle = null;
 			await applyLoadedFolder(loaded);
 		} catch (err) {
 			folderError = err instanceof Error ? err.message : String(err);
@@ -761,12 +806,15 @@
 		{folder}
 		{savedFolder}
 		{supportsDirectoryPicker}
+		{canReloadFolder}
 		{isReopeningFolder}
+		{isReloadingFolder}
 		{folderError}
 		{theme}
 		bind:fileInputEl
 		onOpenPicker={() => void handleDirectoryPicker()}
 		onReopenSaved={() => void reopenSavedFolder(true)}
+		onReloadFolder={() => void reloadActiveFolder()}
 		onForgetSaved={() => void forgetSavedFolder()}
 		onFileInputChange={(e: Event) => void handleFileInputChange(e)}
 		onToggleTheme={toggleTheme}
@@ -894,7 +942,10 @@
 			{semanticError}
 			{indexCommand}
 			{commandCopied}
+			{canReloadFolder}
+			{isReloadingFolder}
 			onCopyCommand={() => void copyCommand()}
+			onReloadFolder={() => void reloadActiveFolder()}
 		/>
 	{/if}
 </div>

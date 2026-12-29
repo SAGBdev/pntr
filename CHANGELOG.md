@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CLI `--offline` and `--threads <n>` flags on `pntr index`, with actionable Hugging Face cache/network error messages.
 - Formal `shared/models.schema.json` (linked from `shared/models.json` and `indexer/src/pntr/models.json`) with schema validation in `test_models.py`.
 - Displayed optional per-file `files[].error` reasons in the `HealthPanel` extraction errors drawer.
+- Added one-click **Reload** folder actions in `FolderControl` and the `HealthPanel` drift popover (Chromium `FileSystemDirectoryHandle`), preserving the active query and valid subject filter.
 
 ### Changed
 - Single-sourced `INDEXER_VERSION` from `importlib.metadata.version("pntr")` with an uninstalled fallback (`0.0.0+unknown`).

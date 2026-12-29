@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.11 One-click "Reload folder" after re-indexing
-- **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/FolderControl.svelte`, `web/src/lib/components/HealthPanel.svelte`
-- **Scope:** Retain the active `FileSystemDirectoryHandle` (Chromium) in memory so users can click **Reload** in the header or inside the drift popover to re-read `.pntr` and re-run drift detection in place without re-opening the OS folder picker.
-- **Done when:** Clicking Reload refreshes `.pntr`, clears resolved drift, preserves current query/subject when valid, and is hidden cleanly on Firefox/Safari fallback.
-
 ### 1.13 Regex ReDoS / slow-pattern guard
 - **Files:** `web/src/lib/search/regex.ts`, `web/src/lib/search/search.test.ts`
 - **Scope:** Add a per-search wall-clock time budget check across pages in `searchRegex()` (e.g., 250 ms) that stops scanning and returns partial results with a clear warning in `error` if a pathological pattern stalls, and reject obviously empty/invalid patterns cleanly.

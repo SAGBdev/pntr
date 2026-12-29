@@ -17,7 +17,10 @@
 		semanticError: string | null;
 		indexCommand: string;
 		commandCopied: boolean;
+		canReloadFolder: boolean;
+		isReloadingFolder: boolean;
 		onCopyCommand: () => void;
+		onReloadFolder: () => void;
 	}
 
 	let {
@@ -34,7 +37,10 @@
 		semanticError,
 		indexCommand,
 		commandCopied,
-		onCopyCommand
+		canReloadFolder,
+		isReloadingFolder,
+		onCopyCommand,
+		onReloadFolder
 	}: Props = $props();
 
 	const modelStateLabel = $derived.by(() => {
@@ -137,6 +143,16 @@
 								{commandCopied ? 'Copied' : 'Copy'}
 							</button>
 						</div>
+						{#if canReloadFolder}
+							<button
+								type="button"
+								class="btn btn-accent btn-sm popover-reload"
+								disabled={isReloadingFolder}
+								onclick={onReloadFolder}
+							>
+								{isReloadingFolder ? 'Reloading…' : 'Reload folder'}
+							</button>
+						{/if}
 						{#if drift.added.length > 0}
 							<h3>Added ({drift.added.length})</h3>
 							<ul class="file-list mono">
@@ -448,6 +464,10 @@
 
 	.error-reason {
 		color: var(--status-error);
+	}
+
+	.popover-reload {
+		justify-self: start;
 	}
 
 	.footer-shortcuts {

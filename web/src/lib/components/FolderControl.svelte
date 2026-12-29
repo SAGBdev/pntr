@@ -5,10 +5,13 @@
 		folder: LoadedFolder | null;
 		savedFolder: SavedFolderEntry | null;
 		supportsDirectoryPicker: boolean;
+		canReloadFolder: boolean;
 		isReopeningFolder: boolean;
+		isReloadingFolder: boolean;
 		fileInputEl?: HTMLInputElement | null;
 		onOpenPicker: () => void;
 		onReopenSaved: () => void;
+		onReloadFolder: () => void;
 		onForgetSaved: () => void;
 		onFileInputChange: (event: Event) => void;
 	}
@@ -17,10 +20,13 @@
 		folder,
 		savedFolder,
 		supportsDirectoryPicker,
+		canReloadFolder,
 		isReopeningFolder,
+		isReloadingFolder,
 		fileInputEl = $bindable(null),
 		onOpenPicker,
 		onReopenSaved,
+		onReloadFolder,
 		onForgetSaved,
 		onFileInputChange
 	}: Props = $props();
@@ -55,6 +61,17 @@
 			>
 				{@render folderTriggerContent()}
 			</button>
+			{#if canReloadFolder}
+				<button
+					type="button"
+					class="btn btn-sm"
+					disabled={isReloadingFolder}
+					title="Re-read .pntr and refresh folder drift"
+					onclick={onReloadFolder}
+				>
+					{isReloadingFolder ? 'Reloading…' : 'Reload'}
+				</button>
+			{/if}
 		{:else}
 			<label
 				for="folder-input"
