@@ -370,7 +370,16 @@
 			return;
 		}
 
-		const buffer = await nextFolder.pointerFile.arrayBuffer();
+		let buffer: ArrayBuffer;
+		try {
+			buffer = await nextFolder.pointerFile.arrayBuffer();
+		} catch (err) {
+			parsedPointer = {
+				status: 'invalid',
+				reason: `Failed to read .pntr file: ${err instanceof Error ? err.message : String(err)}`
+			};
+			return;
+		}
 		const parsed = await parsePointer(buffer);
 		parsedPointer = parsed;
 

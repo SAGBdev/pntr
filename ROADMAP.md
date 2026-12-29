@@ -30,11 +30,6 @@ Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-wor
 - **Scope:** Create `shared/models.schema.json` matching the `SPEC.md` model registry contract, link it via `"$schema"` if appropriate (keeping `shared/models.json` and `indexer/src/pntr/models.json` byte-equal), and validate all registry entries against required fields/types in `test_models.py`.
 - **Done when:** Schema file exists and `pytest` validates `models.json` against every required field, type, and enum constraint.
 
-### 1.9 Strict `.pntr` payload validation & error resilience in Web Reader
-- **Files:** `web/src/lib/pointer.ts`, `web/src/lib/pointer.test.ts`, `web/src/routes/+page.svelte`
-- **Scope:** Strengthen `isValidPayload()` to validate tuple shapes and index bounds (`fileIdx` in `files`, `pageIdx` in `pages`, non-negative char offsets) so corrupt `.pntr` files return `status: 'invalid'` instead of throwing during search. Catch `pointerFile.arrayBuffer()` failures in `applyLoadedFolder()` cleanly.
-- **Done when:** Malformed payloads and out-of-bounds indices return `status: 'invalid'` with a clear reason, covered by unit tests.
-
 ### 1.10 Surface per-file extraction error reasons in `HealthPanel`
 - **Files:** `web/src/lib/pointer.ts`, `web/src/lib/components/HealthPanel.svelte`
 - **Scope:** Add optional `error?: string` to `PointerFileEntry` and render the reason next to each failed filename inside the `HealthPanel` extraction errors drawer when present.

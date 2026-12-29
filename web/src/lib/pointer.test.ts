@@ -232,4 +232,142 @@ describe('parsePointer', () => {
 		const parsed = await parsePointer(buffer);
 		expect(parsed.status).toBe('invalid');
 	});
+
+	it('accepts optional string error field on status=error entries', async () => {
+		const payload = makePayload({
+			files: [
+				{
+					path: 'locked.pdf',
+					size: 123,
+					fast_hash: 'abc',
+					page_count: 0,
+					scanned_pages: [],
+					status: 'error',
+					error: 'Password-protected PDF'
+				}
+			],
+			pages: [],
+			chunks: []
+		});
+		const buffer = await buildPointerBuffer({
+			header: makeHeader({
+				stats: { file_count: 1, scanned_file_count: 0, page_count: 0, chunk_count: 0 }
+			}),
+			payload,
+			includeVectors: false
+		});
+		const parsed = await parsePointer(buffer);
+		expect(parsed.status).toBe('ok');
+		if (parsed.status !== 'ok') return;
+		expect(parsed.payload.files[0].error).toBe('Password-protected PDF');
+	});
+
+	it('returns invalid for malformed files entries', async () => {
+		const cases: unknown[] = [
+			[{ path: '', size: 1, fast_hash: 'a', page_count: 1, scanned_pages: [], status: 'ok' }],
+			[
+				{
+					path: 'a.pdf',
+					size: -1,
+					fast_hash: 'a',
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			[
+				{
+					path: 'a.pdf',
+					size: 1,
+					fast_hash: 'a',
+					page_count: 1,
+					scanned_pages: [],
+					status: 'unknown'
+				}
+			],
+			[
+				{
+					path: 'a.pdf',
+					size: 1,
+					fast_hash: 'a',
+					page_count: 1,
+					scanned_pages: [],
+					status: 'error',
+					error: 42
+				}
+			]
+		];
+
+		for (const files of cases) {
+			const payload = { files, pages: [], chunks: [] } as unknown as PointerPayload;
+			const buffer = await buildPointerBuffer({
+				header: makeHeader({
+					stats: { file_count: 1, scanned_file_count: 0, page_count: 0, chunk_count: 0 }
+				}),
+				payload,
+				includeVectors: false
+			});
+			const parsed = await parsePointer(buffer);
+			expect(parsed.status).toBe('invalid');
+			if (parsed.status === 'invalid') {
+				expect(parsed.reason.length).toBeGreaterThan(0);
+			}
+		}
+	});
+
+	it('returns invalid for malformed pages tuples and out-of-bounds fileIdx', async () => {
+		const baseFiles = makePayload().files;
+		const cases: unknown[] = [
+			[[0, 1]],
+			[[-1, 1, 'text']],
+			[[1, 1, 'text']],
+			[[0, 0, 'text']],
+			[[0, 1, 123]]
+		];
+
+		for (const pages of cases) {
+			const payload = { files: baseFiles, pages, chunks: [] } as unknown as PointerPayload;
+			const buffer = await buildPointerBuffer({
+				header: makeHeader({
+					stats: { file_count: 1, scanned_file_count: 0, page_count: 1, chunk_count: 0 }
+				}),
+				payload,
+				includeVectors: false
+			});
+			const parsed = await parsePointer(buffer);
+			expect(parsed.status).toBe('invalid');
+			if (parsed.status === 'invalid') {
+				expect(parsed.reason.length).toBeGreaterThan(0);
+			}
+		}
+	});
+
+	it('returns invalid for malformed chunks tuples and out-of-bounds offsets', async () => {
+		const base = makePayload();
+		const textLen = base.pages[0][2].length;
+		const cases: unknown[] = [
+			[[0, 0]],
+			[[-1, 0, 1]],
+			[[1, 0, 1]],
+			[[0, -1, 1]],
+			[[0, 10, 5]],
+			[[0, 0, textLen + 1]]
+		];
+
+		for (const chunks of cases) {
+			const payload = { files: base.files, pages: base.pages, chunks } as unknown as PointerPayload;
+			const buffer = await buildPointerBuffer({
+				header: makeHeader({
+					stats: { file_count: 1, scanned_file_count: 0, page_count: 1, chunk_count: 1 }
+				}),
+				payload,
+				includeVectors: false
+			});
+			const parsed = await parsePointer(buffer);
+			expect(parsed.status).toBe('invalid');
+			if (parsed.status === 'invalid') {
+				expect(parsed.reason.length).toBeGreaterThan(0);
+			}
+		}
+	});
 });

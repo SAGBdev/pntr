@@ -18,6 +18,7 @@ export interface PointerFileEntry {
 	page_count: number;
 	scanned_pages: number[];
 	status: PointerFileStatus;
+	error?: string;
 }
 
 export type PointerPageTuple = [fileIdx: number, pageNum: number, text: string];
@@ -99,9 +100,126 @@ function isValidHeader(value: unknown): value is PointerHeader {
 	return true;
 }
 
-function isValidPayload(value: unknown): value is PointerPayload {
-	if (!isObject(value)) return false;
-	return Array.isArray(value.files) && Array.isArray(value.pages) && Array.isArray(value.chunks);
+const VALID_FILE_STATUSES = new Set<string>(['ok', 'partial_scanned', 'scanned', 'error']);
+
+function isNonNegativeInt(value: unknown): value is number {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function validatePayload(
+	value: unknown
+): { ok: true; payload: PointerPayload } | { ok: false; reason: string } {
+	if (!isObject(value)) {
+		return { ok: false, reason: 'Payload JSON must be an object.' };
+	}
+	if (!Array.isArray(value.files) || !Array.isArray(value.pages) || !Array.isArray(value.chunks)) {
+		return {
+			ok: false,
+			reason: 'Payload JSON is missing required files, pages, or chunks arrays.'
+		};
+	}
+
+	const files: unknown[] = value.files;
+	for (let i = 0; i < files.length; i++) {
+		const entry: unknown = files[i];
+		if (!isObject(entry)) {
+			return { ok: false, reason: `Invalid files[${i}] entry: expected object.` };
+		}
+		if (typeof entry.path !== 'string' || entry.path.length === 0) {
+			return { ok: false, reason: `Invalid files[${i}].path: expected non-empty string.` };
+		}
+		if (!isNonNegativeInt(entry.size)) {
+			return { ok: false, reason: `Invalid files[${i}].size: expected non-negative integer.` };
+		}
+		if (typeof entry.fast_hash !== 'string') {
+			return { ok: false, reason: `Invalid files[${i}].fast_hash: expected string.` };
+		}
+		if (!isNonNegativeInt(entry.page_count)) {
+			return {
+				ok: false,
+				reason: `Invalid files[${i}].page_count: expected non-negative integer.`
+			};
+		}
+		if (
+			!Array.isArray(entry.scanned_pages) ||
+			!entry.scanned_pages.every((p) => typeof p === 'number' && Number.isInteger(p) && p >= 1)
+		) {
+			return {
+				ok: false,
+				reason: `Invalid files[${i}].scanned_pages: expected array of positive integers.`
+			};
+		}
+		if (typeof entry.status !== 'string' || !VALID_FILE_STATUSES.has(entry.status)) {
+			return {
+				ok: false,
+				reason: `Invalid files[${i}].status: unexpected value ${JSON.stringify(entry.status)}.`
+			};
+		}
+		if (entry.error !== undefined && typeof entry.error !== 'string') {
+			return { ok: false, reason: `Invalid files[${i}].error: expected string.` };
+		}
+	}
+
+	const pages: unknown[] = value.pages;
+	const fileCount = files.length;
+	for (let i = 0; i < pages.length; i++) {
+		const tuple: unknown = pages[i];
+		if (!Array.isArray(tuple) || tuple.length !== 3) {
+			return {
+				ok: false,
+				reason: `Invalid pages[${i}] tuple: expected [fileIdx, pageNum, text].`
+			};
+		}
+		const [fileIdx, pageNum, text] = tuple as unknown[];
+		if (!isNonNegativeInt(fileIdx) || fileIdx >= fileCount) {
+			return {
+				ok: false,
+				reason: `Invalid pages[${i}][0] (fileIdx=${String(fileIdx)}): out of bounds for ${fileCount} files.`
+			};
+		}
+		if (typeof pageNum !== 'number' || !Number.isInteger(pageNum) || pageNum < 1) {
+			return {
+				ok: false,
+				reason: `Invalid pages[${i}][1] (pageNum=${String(pageNum)}): expected positive integer.`
+			};
+		}
+		if (typeof text !== 'string') {
+			return { ok: false, reason: `Invalid pages[${i}][2]: expected string text.` };
+		}
+	}
+
+	const chunks: unknown[] = value.chunks;
+	const pageCount = pages.length;
+	for (let i = 0; i < chunks.length; i++) {
+		const tuple: unknown = chunks[i];
+		if (!Array.isArray(tuple) || tuple.length !== 3) {
+			return {
+				ok: false,
+				reason: `Invalid chunks[${i}] tuple: expected [pageIdx, charStart, charEnd].`
+			};
+		}
+		const [pageIdx, charStart, charEnd] = tuple as unknown[];
+		if (!isNonNegativeInt(pageIdx) || pageIdx >= pageCount) {
+			return {
+				ok: false,
+				reason: `Invalid chunks[${i}][0] (pageIdx=${String(pageIdx)}): out of bounds for ${pageCount} pages.`
+			};
+		}
+		const pageText = (pages[pageIdx] as PointerPageTuple)[2];
+		if (
+			!isNonNegativeInt(charStart) ||
+			!isNonNegativeInt(charEnd) ||
+			charStart > charEnd ||
+			charEnd > pageText.length
+		) {
+			return {
+				ok: false,
+				reason: `Invalid chunks[${i}] offsets (${String(charStart)}, ${String(charEnd)}) for page text length ${pageText.length}.`
+			};
+		}
+	}
+
+	return { ok: true, payload: value as unknown as PointerPayload };
 }
 
 async function decodePayloadBytes(bytes: Uint8Array, gzipped: boolean): Promise<string> {
@@ -223,14 +341,16 @@ export async function parsePointer(buffer: ArrayBuffer): Promise<ParsedPointer> 
 		};
 	}
 
-	if (!isValidPayload(parsedPayload)) {
+	const payloadCheck = validatePayload(parsedPayload);
+	if (!payloadCheck.ok) {
 		return {
 			status: 'invalid',
-			reason: 'Payload JSON is missing required files, pages, or chunks arrays.'
+			reason: payloadCheck.reason
 		};
 	}
 
-	const chunkCount = parsedPayload.chunks.length;
+	const validPayload = payloadCheck.payload;
+	const chunkCount = validPayload.chunks.length;
 	const dims = parsedHeader.model.dims;
 
 	let scales: Float32Array;
@@ -269,7 +389,7 @@ export async function parsePointer(buffer: ArrayBuffer): Promise<ParsedPointer> 
 	return {
 		status: 'ok',
 		header: parsedHeader,
-		payload: parsedPayload,
+		payload: validPayload,
 		scales,
 		vectors,
 		modelSupported,
