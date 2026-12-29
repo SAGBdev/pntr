@@ -16,9 +16,12 @@ from pntr.embedder import quantize_symmetric_int8
 from pntr.pdf import (
     FAST_HASH_EDGE_BYTES,
     FAST_HASH_FULL_LIMIT,
+    compile_ignore_patterns,
     compute_fast_hash,
     discover_pdfs,
     extract_pdf,
+    is_path_excluded,
+    parse_ignore_text,
 )
 
 
@@ -98,6 +101,45 @@ def test_discover_pdfs_skips_broken_symlinks_and_warns_on_unreadable_dirs(
     assert "broken symlink" in stderr
     assert "unreadable directory" in stderr
     assert "secret" in stderr
+
+
+def test_pntrignore_and_exclude_patterns(tmp_path: Path) -> None:
+    _write_text_pdf(tmp_path / "keep.pdf", ["keep"])
+    _write_text_pdf(tmp_path / "root-only.pdf", ["root"])
+    _write_text_pdf(tmp_path / "sub" / "root-only.pdf", ["nested"])
+    _write_text_pdf(tmp_path / "sub" / "draft.draft.pdf", ["draft"])
+    _write_text_pdf(tmp_path / "archive" / "old.pdf", ["old"])
+    _write_text_pdf(tmp_path / "nested" / "archive" / "old2.pdf", ["old2"])
+    _write_text_pdf(tmp_path / "old" / "deep" / "a.pdf", ["a"])
+    _write_text_pdf(tmp_path / "a" / "backup" / "b.pdf", ["b"])
+    _write_text_pdf(tmp_path / "extra" / "skip.pdf", ["skip"])
+    nfd_dir = tmp_path / unicodedata.normalize("NFD", "Exclúido")
+    _write_text_pdf(nfd_dir / "item.pdf", ["item"])
+
+    ignore_text = "\n".join(
+        [
+            "# Comment line",
+            "",
+            "archive/",
+            "*.draft.pdf",
+            "old/**",
+            "/root-only.pdf",
+            "**/backup/*.pdf",
+            unicodedata.normalize("NFD", "Exclúido") + "/",
+        ]
+    )
+    (tmp_path / ".pntrignore").write_text(ignore_text, encoding="utf-8")
+
+    parsed = parse_ignore_text(ignore_text)
+    assert len(parsed) == 6
+    rules = compile_ignore_patterns(parsed)
+    assert is_path_excluded("archive", rules, is_dir=True) is True
+    assert is_path_excluded("archive.pdf", rules, is_dir=False) is False
+    assert is_path_excluded("root-only.pdf", rules, is_dir=False) is True
+    assert is_path_excluded("sub/root-only.pdf", rules, is_dir=False) is False
+
+    found = discover_pdfs(tmp_path, exclude=["extra/"])
+    assert [rel for rel, _ in found] == ["keep.pdf", "sub/root-only.pdf"]
 
 
 @pytest.mark.parametrize("size", [0, 1024, FAST_HASH_FULL_LIMIT])

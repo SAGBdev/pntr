@@ -12,7 +12,13 @@ export interface FolderPdf {
 export interface LoadedFolder {
 	name: string;
 	pointerFile: File | null;
+	ignoreFile?: File | null;
 	pdfs: FolderPdf[];
+}
+
+export interface IgnoreRule {
+	dirRegex: RegExp;
+	fileRegex: RegExp;
 }
 
 export interface DriftReport {
@@ -68,10 +74,111 @@ export function isHiddenOrIgnored(relPath: string): boolean {
 	return fileName.toLowerCase() === 'desktop.ini';
 }
 
+function escapeRegexChar(ch: string): string {
+	return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileGlobBody(pattern: string): string {
+	let out = '';
+	let i = 0;
+	const len = pattern.length;
+	while (i < len) {
+		if (pattern.slice(i, i + 3) === '**/') {
+			out += '(?:.*/)?';
+			i += 3;
+		} else if (i + 3 === len && pattern.slice(i, i + 3) === '/**') {
+			out += '/.*';
+			i += 3;
+		} else if (pattern.slice(i, i + 2) === '**') {
+			out += '.*';
+			i += 2;
+		} else if (pattern[i] === '*') {
+			out += '[^/]*';
+			i += 1;
+		} else if (pattern[i] === '?') {
+			out += '[^/]';
+			i += 1;
+		} else {
+			out += escapeRegexChar(pattern[i]);
+			i += 1;
+		}
+	}
+	return out;
+}
+
+export function parseIgnoreText(text: string): string[] {
+	const patterns: string[] = [];
+	for (const rawLine of text.split(/\r?\n/)) {
+		const line = rawLine.trim();
+		if (line === '' || line.startsWith('#')) continue;
+		patterns.push(line);
+	}
+	return patterns;
+}
+
+export function compileIgnorePatterns(patterns: readonly string[]): IgnoreRule[] {
+	const rules: IgnoreRule[] = [];
+	for (const raw of patterns) {
+		let pattern = raw.trim().replaceAll('\\', '/').normalize('NFC');
+		if (pattern === '' || pattern.startsWith('#')) continue;
+		while (pattern.startsWith('./')) {
+			pattern = pattern.slice(2);
+		}
+		const dirOnly = pattern.endsWith('/');
+		if (dirOnly) {
+			pattern = pattern.replace(/\/+$/, '');
+		}
+		const anchored = pattern.startsWith('/');
+		if (anchored) {
+			pattern = pattern.replace(/^\/+/, '');
+		}
+		if (pattern === '') continue;
+		const hasSlash = pattern.includes('/');
+		const prefix = anchored || hasSlash ? '^' : '^(?:.*/)?';
+		const body = compileGlobBody(pattern);
+		if (dirOnly) {
+			rules.push({
+				dirRegex: new RegExp(`${prefix}${body}(?:/.*)?$`),
+				fileRegex: new RegExp(`${prefix}${body}/.*$`)
+			});
+		} else {
+			const both = new RegExp(`${prefix}${body}(?:/.*)?$`);
+			rules.push({ dirRegex: both, fileRegex: both });
+		}
+	}
+	return rules;
+}
+
+export function isPathExcluded(
+	relPath: string,
+	rules: readonly IgnoreRule[],
+	isDir = false
+): boolean {
+	if (rules.length === 0) return false;
+	const normalized = normalizePosixPath(relPath);
+	if (normalized === '') return false;
+	for (const rule of rules) {
+		const regex = isDir ? rule.dirRegex : rule.fileRegex;
+		if (regex.test(normalized)) return true;
+	}
+	return false;
+}
+
+async function readIgnoreRules(ignoreFile: File | null | undefined): Promise<IgnoreRule[]> {
+	if (!ignoreFile) return [];
+	try {
+		const text = await ignoreFile.text();
+		return compileIgnorePatterns(parseIgnoreText(text));
+	} catch {
+		return [];
+	}
+}
+
 export function loadFromFileList(fileList: FileList | File[]): LoadedFolder {
 	const files = Array.from(fileList);
 	let folderName = '';
 	let pointerFile: File | null = null;
+	let ignoreFile: File | null = null;
 	const pdfs: FolderPdf[] = [];
 
 	for (const file of files) {
@@ -94,6 +201,11 @@ export function loadFromFileList(fileList: FileList | File[]): LoadedFolder {
 			continue;
 		}
 
+		if (relPath === '.pntrignore') {
+			ignoreFile = file;
+			continue;
+		}
+
 		if (isHiddenOrIgnored(relPath)) continue;
 
 		if (relPath.toLowerCase().endsWith('.pdf')) {
@@ -103,7 +215,7 @@ export function loadFromFileList(fileList: FileList | File[]): LoadedFolder {
 
 	pdfs.sort((a, b) => comparePaths(a.path, b.path));
 
-	return { name: folderName, pointerFile, pdfs };
+	return { name: folderName, pointerFile, ignoreFile, pdfs };
 }
 
 export async function loadFromDirectoryHandle(
@@ -111,6 +223,7 @@ export async function loadFromDirectoryHandle(
 ): Promise<LoadedFolder> {
 	const root = handle as unknown as ReadableDirectoryHandle;
 	let pointerFile: File | null = null;
+	let ignoreFile: File | null = null;
 	const pdfs: FolderPdf[] = [];
 
 	async function walk(dir: ReadableDirectoryHandle, prefix: string): Promise<void> {
@@ -127,6 +240,11 @@ export async function loadFromDirectoryHandle(
 				continue;
 			}
 
+			if (relPath === '.pntrignore') {
+				ignoreFile = await entry.getFile();
+				continue;
+			}
+
 			if (isHiddenOrIgnored(relPath)) continue;
 
 			if (entryName.toLowerCase().endsWith('.pdf')) {
@@ -137,9 +255,12 @@ export async function loadFromDirectoryHandle(
 	}
 
 	await walk(root, '');
-	pdfs.sort((a, b) => comparePaths(a.path, b.path));
+	const rules = await readIgnoreRules(ignoreFile);
+	const filteredPdfs =
+		rules.length > 0 ? pdfs.filter((pdf) => !isPathExcluded(pdf.path, rules, false)) : pdfs;
+	filteredPdfs.sort((a, b) => comparePaths(a.path, b.path));
 
-	return { name: root.name, pointerFile, pdfs };
+	return { name: root.name, pointerFile, ignoreFile, pdfs: filteredPdfs };
 }
 
 function bytesToHex(bytes: ArrayBuffer): string {
@@ -174,6 +295,7 @@ export async function detectDrift(
 	folder: LoadedFolder,
 	payload: PointerPayload
 ): Promise<DriftReport> {
+	const rules = await readIgnoreRules(folder.ignoreFile);
 	const indexed = new Map<string, PointerFileEntry>();
 	for (const entry of payload.files) {
 		indexed.set(normalizePosixPath(entry.path), entry);
@@ -185,6 +307,7 @@ export async function detectDrift(
 
 	for (const pdf of folder.pdfs) {
 		const normalized = normalizePosixPath(pdf.path);
+		if (isPathExcluded(normalized, rules, false)) continue;
 		const entry = indexed.get(normalized);
 		if (!entry) {
 			added.push(normalized);

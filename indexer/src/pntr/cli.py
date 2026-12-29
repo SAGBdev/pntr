@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -122,6 +122,7 @@ def index_directory(
     force: bool = False,
     model_id: str | None = None,
     batch_size: int = 32,
+    exclude: Sequence[str] = (),
     embedder_factory: Callable[[ModelSpec], EmbedderProtocol] | None = None,
 ) -> IndexSummary:
     """Index all PDFs under root and atomically write root/.pntr."""
@@ -135,7 +136,7 @@ def index_directory(
     pointer_path = root / ".pntr"
     reusable = None if force else _load_reusable_index(pointer_path, model)
 
-    discovered = discover_pdfs(root)
+    discovered = discover_pdfs(root, exclude=exclude)
     files: list[dict[str, Any]] = []
     pages: list[list[Any]] = []
     chunks: list[list[Any]] = []
@@ -360,6 +361,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=32,
         help="Batch size for ONNX passage embedding (default: 32)",
     )
+    index_parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help=(
+            "Exclude matching PDFs/dirs (repeatable, CLI-only; "
+            "use .pntrignore to also suppress browser drift)"
+        ),
+    )
     return parser
 
 
@@ -374,6 +385,7 @@ def main(argv: list[str] | None = None) -> None:
                 force=args.force,
                 model_id=args.model,
                 batch_size=args.batch_size,
+                exclude=args.exclude,
             )
         except Exception as exc:
             print(f"Error: {exc}", file=sys.stderr)

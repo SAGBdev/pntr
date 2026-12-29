@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,9 +36,132 @@ class ExtractedPdf:
     error: str | None = None
 
 
-def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
+@dataclass(frozen=True)
+class IgnoreRule:
+    """Compiled ignore pattern matching relative POSIX NFC paths."""
+
+    dir_regex: re.Pattern[str]
+    file_regex: re.Pattern[str]
+
+
+def _normalize_rel_posix(path: str) -> str:
+    normalized = unicodedata.normalize("NFC", path.replace("\\", "/"))
+    while normalized.startswith("./") or normalized.startswith("/"):
+        normalized = normalized[2:] if normalized.startswith("./") else normalized[1:]
+    return normalized
+
+
+def parse_ignore_text(text: str) -> list[str]:
+    """Parse .pntrignore contents, dropping blank lines and # comments."""
+    patterns: list[str] = []
+    for raw_line in re.split(r"\r?\n", text):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        patterns.append(line)
+    return patterns
+
+
+def load_pntrignore(root: Path) -> list[str]:
+    """Read root/.pntrignore if present; warn and return [] on I/O errors."""
+    ignore_path = root / ".pntrignore"
+    if not ignore_path.is_file():
+        return []
+    try:
+        text = ignore_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"Warning: failed to read {ignore_path}: {exc}", file=sys.stderr)
+        return []
+    return parse_ignore_text(text)
+
+
+def _compile_glob_body(pattern: str) -> str:
+    parts: list[str] = []
+    i = 0
+    length = len(pattern)
+    while i < length:
+        if pattern[i : i + 3] == "**/":
+            parts.append("(?:.*/)?")
+            i += 3
+        elif i + 3 == length and pattern[i : i + 3] == "/**":
+            parts.append("/.*")
+            i += 3
+        elif pattern[i : i + 2] == "**":
+            parts.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            parts.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            parts.append("[^/]")
+            i += 1
+        else:
+            parts.append(re.escape(pattern[i]))
+            i += 1
+    return "".join(parts)
+
+
+def compile_ignore_patterns(patterns: Sequence[str]) -> list[IgnoreRule]:
+    """Compile shared minimal gitignore-style patterns (no ! negation) into regex rules."""
+    rules: list[IgnoreRule] = []
+    for raw in patterns:
+        pattern = unicodedata.normalize("NFC", raw.strip().replace("\\", "/"))
+        if not pattern or pattern.startswith("#"):
+            continue
+        while pattern.startswith("./"):
+            pattern = pattern[2:]
+        dir_only = pattern.endswith("/")
+        if dir_only:
+            pattern = pattern.rstrip("/")
+        anchored = pattern.startswith("/")
+        if anchored:
+            pattern = pattern.lstrip("/")
+        if not pattern:
+            continue
+        has_slash = "/" in pattern
+        prefix = "^" if (anchored or has_slash) else "^(?:.*/)?"
+        body = _compile_glob_body(pattern)
+        if dir_only:
+            dir_regex = re.compile(f"{prefix}{body}(?:/.*)?$")
+            file_regex = re.compile(f"{prefix}{body}/.*$")
+        else:
+            both = re.compile(f"{prefix}{body}(?:/.*)?$")
+            dir_regex = both
+            file_regex = both
+        rules.append(IgnoreRule(dir_regex=dir_regex, file_regex=file_regex))
+    return rules
+
+
+def is_path_excluded(
+    rel_posix: str, rules: Sequence[IgnoreRule], *, is_dir: bool = False
+) -> bool:
+    """Return True if rel_posix matches any compiled ignore rule."""
+    if not rules:
+        return False
+    normalized = _normalize_rel_posix(rel_posix)
+    if not normalized:
+        return False
+    for rule in rules:
+        regex = rule.dir_regex if is_dir else rule.file_regex
+        if regex.match(normalized) is not None:
+            return True
+    return False
+
+
+def discover_pdfs(
+    root: Path,
+    *,
+    exclude: Sequence[str] = (),
+    use_pntrignore: bool = True,
+) -> list[tuple[str, Path]]:
     """Recursively discover PDF files under root, returning sorted (rel_posix_path, abs_path)."""
     root_resolved = root.resolve()
+    patterns: list[str] = []
+    if use_pntrignore:
+        patterns.extend(load_pntrignore(root_resolved))
+    patterns.extend(exclude)
+    rules = compile_ignore_patterns(patterns)
+
     discovered: list[tuple[str, Path]] = []
 
     def _on_walk_error(exc: OSError) -> None:
@@ -44,10 +169,26 @@ def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
         print(f"Warning: skipping unreadable directory {target}: {exc}", file=sys.stderr)
 
     for dirpath, dirnames, filenames in os.walk(root_resolved, onerror=_on_walk_error):
-        # Prune hidden directories (including .pntr if ever a directory) in-place.
-        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
-
         current_dir = Path(dirpath)
+        rel_dir = current_dir.relative_to(root_resolved)
+        rel_dir_prefix = (
+            ""
+            if rel_dir == Path(".")
+            else unicodedata.normalize("NFC", rel_dir.as_posix())
+        )
+
+        # Prune hidden directories (including .pntr if ever a directory) and excluded dirs in-place.
+        kept_dirs: list[str] = []
+        for d in sorted(dirnames):
+            if d.startswith("."):
+                continue
+            d_nfc = unicodedata.normalize("NFC", d)
+            rel_subdir = f"{rel_dir_prefix}/{d_nfc}" if rel_dir_prefix else d_nfc
+            if is_path_excluded(rel_subdir, rules, is_dir=True):
+                continue
+            kept_dirs.append(d)
+        dirnames[:] = kept_dirs
+
         for filename in sorted(filenames):
             if filename.startswith(".") or filename == ".pntr":
                 continue
@@ -68,6 +209,8 @@ def discover_pdfs(root: Path) -> list[tuple[str, Path]]:
             rel_posix = unicodedata.normalize(
                 "NFC", abs_path.relative_to(root_resolved).as_posix()
             )
+            if is_path_excluded(rel_posix, rules, is_dir=False):
+                continue
             discovered.append((rel_posix, abs_path))
 
     discovered.sort(key=lambda item: item[0])

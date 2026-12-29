@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.5 Exclude patterns & `.pntrignore` support
-- **Files:** `indexer/src/pntr/pdf.py`, `indexer/src/pntr/cli.py`, `web/src/lib/folder.ts`, `indexer/tests/test_cli.py`, `web/src/lib/folder.test.ts`
-- **Scope:** Support `--exclude <glob>` (repeatable) and an optional root `.pntrignore` file (gitignore-style lines, comments `#`, blank lines) during PDF discovery. Teach `web/src/lib/folder.ts` to read `.pntrignore` if present in the folder so excluded PDFs are not reported as false drift.
-- **Done when:** Ignored directories/globs are skipped by both indexer and browser drift detection, with unit tests on both sides.
-
 ### 1.6 CLI diagnostic subcommands (`status`, `inspect`) & flags
 - **Files:** `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`, `README.md`
 - **Scope:** Add `pntr status <dir>` (dry-run drift report showing added/modified/deleted counts without loading ONNX), `pntr inspect <dir-or-file>` (prints header metadata, model, stats, scanned/error files, and container integrity check), `--quiet`, `--json`, and documented exit codes (`0` ok, `1` fatal error, `2` indexed with partial file errors).

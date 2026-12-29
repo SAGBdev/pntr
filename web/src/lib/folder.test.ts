@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildPdfFragment,
+	compileIgnorePatterns,
 	computeFastHash,
 	detectDrift,
 	extractSubjects,
 	isHiddenOrIgnored,
+	isPathExcluded,
+	loadFromDirectoryHandle,
 	loadFromFileList,
-	normalizePosixPath
+	normalizePosixPath,
+	parseIgnoreText
 } from './folder';
 import type { PointerPayload } from './pointer';
 
@@ -204,5 +208,102 @@ describe('buildPdfFragment', () => {
 		expect(buildPdfFragment(4, { pagePosition: 0.1 })).toBe('#page=4&view=FitH');
 		expect(buildPdfFragment(4, { pagePosition: 0.5 })).toBe('#page=4&view=FitH,270');
 		expect(buildPdfFragment(4, { pagePosition: 0.9 })).toBe('#page=4&view=FitH,550');
+	});
+});
+
+describe('.pntrignore support', () => {
+	it('matches shared minimal glob subset identically to Python indexer', () => {
+		const ignoreText = [
+			'# Comment',
+			'',
+			'archive/',
+			'*.draft.pdf',
+			'old/**',
+			'/root-only.pdf',
+			'**/backup/*.pdf',
+			'Exclúido/'.normalize('NFD')
+		].join('\n');
+
+		const patterns = parseIgnoreText(ignoreText);
+		expect(patterns).toHaveLength(6);
+		const rules = compileIgnorePatterns(patterns);
+
+		expect(isPathExcluded('archive', rules, true)).toBe(true);
+		expect(isPathExcluded('archive/a.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('nested/archive/b.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('archive.pdf', rules, false)).toBe(false);
+		expect(isPathExcluded('sub/note.draft.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('old/deep/a.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('root-only.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('sub/root-only.pdf', rules, false)).toBe(false);
+		expect(isPathExcluded('a/backup/b.pdf', rules, false)).toBe(true);
+		expect(isPathExcluded('Exclúido/item.pdf'.normalize('NFC'), rules, false)).toBe(true);
+	});
+
+	it('ignores .pntrignore-matched files in detectDrift via FileList', async () => {
+		const keep = makeFile('keep.pdf', 'keep', 'Uni/keep.pdf');
+		const draft = makeFile('a.draft.pdf', 'draft', 'Uni/sub/a.draft.pdf');
+		const archived = makeFile('old.pdf', 'old', 'Uni/archive/old.pdf');
+		const ignore = makeFile('.pntrignore', '# skip\narchive/\n*.draft.pdf\n', 'Uni/.pntrignore');
+		const keepHash = await computeFastHash(keep);
+
+		const payload: PointerPayload = {
+			files: [
+				{
+					path: 'keep.pdf',
+					size: keep.size,
+					fast_hash: keepHash,
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			pages: [],
+			chunks: []
+		};
+
+		const folder = loadFromFileList([keep, draft, archived, ignore]);
+		expect(folder.ignoreFile?.name).toBe('.pntrignore');
+		expect(await detectDrift(folder, payload)).toEqual({
+			added: [],
+			modified: [],
+			deleted: []
+		});
+	});
+
+	it('filters .pntrignore-matched files in loadFromDirectoryHandle', async () => {
+		const keep = makeFile('keep.pdf', 'keep');
+		const skipped = makeFile('skip.pdf', 'skip');
+		const ignore = makeFile('.pntrignore', 'archive/\n');
+
+		const fileEntry = (name: string, file: File) => ({
+			kind: 'file' as const,
+			name,
+			getFile: () => Promise.resolve(file)
+		});
+		const mockHandle = {
+			kind: 'directory',
+			name: 'Uni',
+			async *entries() {
+				await Promise.resolve();
+				yield ['keep.pdf', fileEntry('keep.pdf', keep)];
+				yield ['.pntrignore', fileEntry('.pntrignore', ignore)];
+				yield [
+					'archive',
+					{
+						kind: 'directory',
+						name: 'archive',
+						async *entries() {
+							await Promise.resolve();
+							yield ['skip.pdf', fileEntry('skip.pdf', skipped)];
+						}
+					}
+				];
+			}
+		} as unknown as FileSystemDirectoryHandle;
+
+		const loaded = await loadFromDirectoryHandle(mockHandle);
+		expect(loaded.pdfs.map((p) => p.path)).toEqual(['keep.pdf']);
+		expect(loaded.ignoreFile?.name).toBe('.pntrignore');
 	});
 });

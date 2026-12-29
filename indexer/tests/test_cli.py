@@ -303,3 +303,30 @@ def test_cli_isolates_io_corrupt_and_encrypted_errors(
     assert by_path["unreadable.pdf"]["status"] == "error"
     assert by_path["unreadable.pdf"]["fast_hash"] == ""
     assert by_path["unreadable.pdf"]["error"] == "Permission denied"
+
+
+def test_cli_respects_pntrignore_and_exclude_flag(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "ignored"
+    _make_pdf(folder / "keep.pdf", ["Keep this file."])
+    _make_pdf(folder / "ignored_dir" / "a.pdf", ["Ignored dir."])
+    _make_pdf(folder / "tmp" / "b.pdf", ["Excluded via flag."])
+    _make_pdf(folder / "notes.draft.pdf", ["Excluded via glob."])
+    (folder / ".pntrignore").write_text("# skip\nignored_dir/\n", encoding="utf-8")
+
+    monkeypatch.setattr(cli, "OnnxEmbedder", FakeEmbedder)
+    cli.main(
+        [
+            "index",
+            str(folder),
+            "--exclude",
+            "tmp/",
+            "--exclude",
+            "*.draft.pdf",
+        ]
+    )
+
+    data = read_pointer(folder / ".pntr")
+    assert [entry["path"] for entry in data.payload["files"]] == ["keep.pdf"]
