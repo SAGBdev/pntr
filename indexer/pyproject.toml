@@ -1,6 +1,6 @@
 [project]
 name = "pntr"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first PDF indexer CLI producing portable .pntr indexes"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

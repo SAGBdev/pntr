@@ -6,12 +6,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 ---
 
-## Milestone `v0.3.0` — Core Reliability & Contract Lock
-
-_All tasks completed — ready to cut release._
-
----
-
 ## Milestone `v0.4.0` — Branding, PWA & Design System
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
