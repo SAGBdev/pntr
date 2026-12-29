@@ -43,8 +43,16 @@ def _make_image_pdf(path: Path) -> None:
 class FakeEmbedder:
     """Deterministic offline embedder matching ModelSpec dimensions."""
 
-    def __init__(self, spec: ModelSpec) -> None:
+    def __init__(
+        self,
+        spec: ModelSpec,
+        *,
+        offline: bool = False,
+        threads: int | None = None,
+    ) -> None:
         self.spec = spec
+        self.offline = offline
+        self.threads = threads
         self.embedded_texts: list[str] = []
 
     def embed_passages(
@@ -445,3 +453,102 @@ def test_cli_index_quiet_json_and_partial_error_exit_code(
     cli.main(["index", str(folder), "--json"])
     clean_payload = json.loads(capsys.readouterr().out)
     assert clean_payload["error_files"] == 0
+
+
+def test_embedder_offline_threads_and_download_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    from pntr import embedder as embedder_mod
+
+    spec = get_model()
+    calls: list[dict[str, object]] = []
+
+    def fake_download(*, repo_id: str, filename: str, local_files_only: bool = False) -> str:
+        calls.append(
+            {
+                "repo_id": repo_id,
+                "filename": filename,
+                "local_files_only": local_files_only,
+            }
+        )
+        return f"/fake/{filename}"
+
+    class FakeCompiled:
+        def token_to_id(self, token: str) -> int | None:
+            return 1 if token == "<pad>" else None
+
+    class FakeTokenizer:
+        def __init__(self) -> None:
+            self.truncation = None
+            self.padding = None
+
+        def compile(self) -> FakeCompiled:
+            return FakeCompiled()
+
+    captured_sessions: list[object] = []
+
+    class FakeSession:
+        def __init__(self, path: str, sess_options=None, providers=None) -> None:
+            captured_sessions.append((path, sess_options, providers))
+
+        def get_inputs(self) -> list[object]:
+            return []
+
+    monkeypatch.setattr(embedder_mod, "hf_hub_download", fake_download)
+    monkeypatch.setattr(embedder_mod.Tokenizer, "from_file", lambda _p: FakeTokenizer())
+    monkeypatch.setattr(embedder_mod.ort, "InferenceSession", FakeSession)
+
+    embedder_mod.OnnxEmbedder(spec, offline=True, threads=2)
+    assert len(calls) == 2
+    assert all(c["local_files_only"] is True for c in calls)
+    assert len(captured_sessions) == 1
+    _, sess_options, _ = captured_sessions[0]
+    assert sess_options.intra_op_num_threads == 2
+
+    with pytest.raises(ValueError, match="threads must be positive"):
+        embedder_mod.OnnxEmbedder(spec, threads=0)
+
+    def raise_missing(**_kwargs):
+        raise LocalEntryNotFoundError("not cached")
+
+    monkeypatch.setattr(embedder_mod, "hf_hub_download", raise_missing)
+    with pytest.raises(RuntimeError, match="--offline"):
+        embedder_mod.OnnxEmbedder(spec, offline=True)
+
+    def raise_network(**_kwargs):
+        raise OSError("network unreachable")
+
+    monkeypatch.setattr(embedder_mod, "hf_hub_download", raise_network)
+    with pytest.raises(RuntimeError, match="Failed to download model"):
+        embedder_mod.OnnxEmbedder(spec, offline=False)
+
+
+def test_cli_offline_and_threads_wiring(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "offline_cli"
+    _make_pdf(folder / "doc.pdf", ["Offline indexing test."])
+
+    captured: list[dict[str, object]] = []
+
+    class RecordingEmbedder(FakeEmbedder):
+        def __init__(
+            self,
+            spec: ModelSpec,
+            *,
+            offline: bool = False,
+            threads: int | None = None,
+        ) -> None:
+            super().__init__(spec)
+            captured.append({"offline": offline, "threads": threads})
+
+    monkeypatch.setattr(cli, "OnnxEmbedder", RecordingEmbedder)
+    cli.main(["index", str(folder), "--offline", "--threads", "3", "--quiet"])
+    assert captured == [{"offline": True, "threads": 3}]
+
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(["index", str(folder), "--threads", "0"])
+    assert excinfo.value.code == 1

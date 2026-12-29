@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.7 CLI `--offline`, `--threads`, and download error UX
-- **Files:** `indexer/src/pntr/embedder.py`, `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`
-- **Scope:** Add `--offline` (`local_files_only=True` in `hf_hub_download`) and `--threads <n>` (`ort.SessionOptions().intra_op_num_threads`) to `pntr index`. Catch Hugging Face network/cache errors and print a concise, actionable message instead of a raw traceback.
-- **Done when:** `--offline` fails cleanly when uncached and succeeds when cached, `--threads` configures ONNX Runtime session options, and tests verify CLI wiring.
-
 ### 1.8 Formalize `shared/models.schema.json`
 - **Files:** `shared/models.schema.json`, `shared/models.json`, `indexer/src/pntr/models.json`, `indexer/tests/test_models.py`
 - **Scope:** Create `shared/models.schema.json` matching the `SPEC.md` model registry contract, link it via `"$schema"` if appropriate (keeping `shared/models.json` and `indexer/src/pntr/models.json` byte-equal), and validate all registry entries against required fields/types in `test_models.py`.

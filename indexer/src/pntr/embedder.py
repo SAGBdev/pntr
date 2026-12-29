@@ -7,6 +7,11 @@ from collections.abc import Callable
 import numpy as np
 import onnxruntime as ort
 from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import (
+    HfHubHTTPError,
+    LocalEntryNotFoundError,
+    OfflineModeIsEnabled,
+)
 from tokenizers import CompiledTokenizer, Padding, Tokenizer, Truncation
 
 from .models import ModelSpec
@@ -46,13 +51,40 @@ def _build_feeds(
     return feeds
 
 
+def _download_model_file(spec: ModelSpec, filename: str, *, offline: bool) -> str:
+    try:
+        return hf_hub_download(
+            repo_id=spec.hf_repo,
+            filename=filename,
+            local_files_only=offline,
+        )
+    except (LocalEntryNotFoundError, OfflineModeIsEnabled) as exc:
+        raise RuntimeError(
+            f"Model '{spec.id}' ({spec.hf_repo}) is not in the local Hugging Face cache. "
+            "Run once without --offline to download it."
+        ) from exc
+    except (HfHubHTTPError, OSError, Exception) as exc:
+        raise RuntimeError(
+            f"Failed to download model '{spec.id}' ({spec.hf_repo}): {exc}. "
+            "Check your internet connection or use --offline if already cached."
+        ) from exc
+
+
 class OnnxEmbedder:
     """CPU ONNX Runtime embedder sharing exact weights and tokenization with the web worker."""
 
-    def __init__(self, spec: ModelSpec) -> None:
+    def __init__(
+        self,
+        spec: ModelSpec,
+        *,
+        offline: bool = False,
+        threads: int | None = None,
+    ) -> None:
+        if threads is not None and threads <= 0:
+            raise ValueError("threads must be positive")
         self.spec = spec
-        onnx_path = hf_hub_download(repo_id=spec.hf_repo, filename=spec.onnx_file)
-        tokenizer_path = hf_hub_download(repo_id=spec.hf_repo, filename="tokenizer.json")
+        onnx_path = _download_model_file(spec, spec.onnx_file, offline=offline)
+        tokenizer_path = _download_model_file(spec, "tokenizer.json", offline=offline)
 
         tokenizer = Tokenizer.from_file(tokenizer_path)
         tokenizer.truncation = Truncation(max_length=spec.max_tokens)
@@ -73,7 +105,14 @@ class OnnxEmbedder:
         tokenizer.padding = Padding(pad_id=pad_id, pad_token=pad_token)
         self._unpadded_tokenizer = unpadded
         self._tokenizer: CompiledTokenizer = tokenizer.compile()
-        self._session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+        sess_options = ort.SessionOptions()
+        if threads is not None:
+            sess_options.intra_op_num_threads = threads
+        self._session = ort.InferenceSession(
+            onnx_path,
+            sess_options=sess_options,
+            providers=["CPUExecutionProvider"],
+        )
         self._input_names = {inp.name for inp in self._session.get_inputs()}
 
     def embed_passages(

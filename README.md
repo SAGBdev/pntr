@@ -88,7 +88,7 @@ Open the local URL Vite prints (typically `http://localhost:5173`).
 ### CLI Commands & Options
 
 ```text
-pntr index <dir> [--force] [--model <id>] [--batch-size <n>] [--exclude <glob>]... [--quiet] [--json]
+pntr index <dir> [--force] [--model <id>] [--batch-size <n>] [--offline] [--threads <n>] [--exclude <glob>]... [--quiet] [--json]
 pntr status <dir> [--exclude <glob>]... [--quiet] [--json]
 pntr inspect <dir-or-file> [--quiet] [--json]
 ```
@@ -99,6 +99,8 @@ pntr inspect <dir-or-file> [--quiet] [--json]
 - `--force`: rebuild `.pntr` from scratch instead of reusing unchanged files.
 - `--model <id>`: choose a model ID from `shared/models.json` (default: `multilingual-e5-small`).
 - `--batch-size <n>`: embedding batch size (default: `32`).
+- `--offline`: use only locally cached Hugging Face model files (fail cleanly if uncached).
+- `--threads <n>`: set ONNX Runtime `intra_op_num_threads` for CPU embedding.
 - `--exclude <glob>`: repeatable CLI-only ignore pattern (use a root `.pntrignore` file to also suppress browser drift).
 - `-q`, `--quiet`: suppress non-error stdout messages.
 - `--json`: emit machine-readable JSON to stdout.

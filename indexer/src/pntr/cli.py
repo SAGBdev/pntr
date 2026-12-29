@@ -160,6 +160,8 @@ def index_directory(
     batch_size: int = 32,
     exclude: Sequence[str] = (),
     quiet: bool = False,
+    offline: bool = False,
+    threads: int | None = None,
     embedder_factory: Callable[[ModelSpec], EmbedderProtocol] | None = None,
 ) -> IndexSummary:
     """Index all PDFs under root and atomically write root/.pntr."""
@@ -168,6 +170,8 @@ def index_directory(
         raise NotADirectoryError(f"Not a directory: {root}")
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
+    if threads is not None and threads <= 0:
+        raise ValueError("threads must be positive")
 
     model = get_model(model_id)
     pointer_path = root / ".pntr"
@@ -298,8 +302,10 @@ def index_directory(
                 f"Embedding {len(new_chunk_texts)} chunks from {indexed_count} file(s) "
                 f"with {model.id} (batch_size={batch_size})..."
             )
-        factory = embedder_factory or OnnxEmbedder
-        embedder = factory(model)
+        if embedder_factory is not None:
+            embedder = embedder_factory(model)
+        else:
+            embedder = OnnxEmbedder(model, offline=offline, threads=threads)
 
         last_reported = 0
 
@@ -573,6 +579,18 @@ def build_parser() -> argparse.ArgumentParser:
             "use .pntrignore to also suppress browser drift)"
         ),
     )
+    index_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Use only locally cached Hugging Face model files (no network)",
+    )
+    index_parser.add_argument(
+        "--threads",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Number of ONNX Runtime intra-op CPU threads (default: runtime default)",
+    )
     _add_output_flags(index_parser)
 
     status_parser = subparsers.add_parser(
@@ -618,6 +636,8 @@ def main(argv: list[str] | None = None) -> None:
                 batch_size=args.batch_size,
                 exclude=args.exclude,
                 quiet=args.quiet or args.json,
+                offline=args.offline,
+                threads=args.threads,
             )
         except Exception as exc:
             print(f"Error: {exc}", file=sys.stderr)
