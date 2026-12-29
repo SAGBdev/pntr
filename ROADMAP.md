@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.2 Skip rewriting `.pntr` on no-op runs
-- **Files:** `indexer/src/pntr/cli.py`, `indexer/tests/test_cli.py`
-- **Scope:** When all discovered PDFs match existing `.pntr` `(path, size, fast_hash)` entries, no files were deleted, model config matches, and `--force` is false, skip serializing and writing `.pntr` so `generated_at` and file mtime do not churn sync tools (OneDrive, Syncthing, Google Drive).
-- **Done when:** Re-running `pntr index` on an unchanged folder leaves `.pntr` byte-identical with unchanged mtime, prints a clear "up to date" summary, and passes a unit test.
-
 ### 1.3 Isolate per-file I/O errors & persist error reasons in `.pntr`
 - **Files:** `indexer/src/pntr/cli.py`, `indexer/src/pntr/pdf.py`, `indexer/tests/test_cli.py`, `indexer/tests/test_pdf_chunking.py`
 - **Scope:** Wrap `compute_fast_hash` in error handling so one unreadable/locked PDF does not abort the whole indexing run; detect password-protected PDFs explicitly (`doc.needs_pass` → `"Password-protected PDF"`); store an optional `"error": str` field on `files[]` entries when `status == "error"` (backwards-compatible with schema v1).

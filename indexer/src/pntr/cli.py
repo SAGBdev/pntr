@@ -48,6 +48,7 @@ class IndexSummary:
     chunk_count: int
     pointer_bytes: int
     elapsed_seconds: float
+    up_to_date: bool = False
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,8 @@ class _ReusableIndex:
     chunks_by_page: dict[int, list[tuple[int, int, int]]]
     scales: np.ndarray
     vectors: np.ndarray
+    existing_file_count: int
+    pointer_bytes: int
 
 
 def _load_reusable_index(pointer_path: Path, model: ModelSpec) -> _ReusableIndex | None:
@@ -108,6 +111,8 @@ def _load_reusable_index(pointer_path: Path, model: ModelSpec) -> _ReusableIndex
         chunks_by_page=chunks_by_page,
         scales=existing.scales,
         vectors=existing.vectors,
+        existing_file_count=len(existing.payload["files"]),
+        pointer_bytes=pointer_path.stat().st_size,
     )
 
 
@@ -205,6 +210,23 @@ def index_directory(
             partial_scanned_count += 1
         elif status == "error":
             error_count += 1
+
+    if reusable is not None and indexed_count == 0 and len(files) == reusable.existing_file_count:
+        elapsed = time.perf_counter() - t0
+        page_count = sum(int(entry.get("page_count", 0)) for entry in files)
+        return IndexSummary(
+            total_files=len(files),
+            reused_files=reused_count,
+            indexed_files=0,
+            scanned_files=scanned_count,
+            partial_scanned_files=partial_scanned_count,
+            error_files=0,
+            page_count=page_count,
+            chunk_count=len(chunks),
+            pointer_bytes=reusable.pointer_bytes,
+            elapsed_seconds=elapsed,
+            up_to_date=True,
+        )
 
     if new_chunk_texts:
         print(
@@ -331,11 +353,20 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Error: {exc}", file=sys.stderr)
             sys.exit(1)
 
-        print(
-            f"Indexed {args.dir.resolve() / '.pntr'} in {summary.elapsed_seconds:.2f}s | "
-            f"files={summary.total_files} (reused={summary.reused_files}, indexed={summary.indexed_files}, "
-            f"scanned={summary.scanned_files}, partial_scanned={summary.partial_scanned_files}, "
-            f"errors={summary.error_files}) | "
-            f"pages={summary.page_count} | chunks={summary.chunk_count} | "
-            f"size={_format_bytes(summary.pointer_bytes)}"
-        )
+        if summary.up_to_date:
+            print(
+                f"Up to date: {args.dir.resolve() / '.pntr'} ({summary.elapsed_seconds:.2f}s) | "
+                f"files={summary.total_files} (scanned={summary.scanned_files}, "
+                f"partial_scanned={summary.partial_scanned_files}) | "
+                f"pages={summary.page_count} | chunks={summary.chunk_count} | "
+                f"size={_format_bytes(summary.pointer_bytes)}"
+            )
+        else:
+            print(
+                f"Indexed {args.dir.resolve() / '.pntr'} in {summary.elapsed_seconds:.2f}s | "
+                f"files={summary.total_files} (reused={summary.reused_files}, indexed={summary.indexed_files}, "
+                f"scanned={summary.scanned_files}, partial_scanned={summary.partial_scanned_files}, "
+                f"errors={summary.error_files}) | "
+                f"pages={summary.page_count} | chunks={summary.chunk_count} | "
+                f"size={_format_bytes(summary.pointer_bytes)}"
+            )

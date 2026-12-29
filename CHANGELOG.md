@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - Single-sourced `INDEXER_VERSION` from `importlib.metadata.version("pntr")` with an uninstalled fallback (`0.0.0+unknown`).
+- Skipped serializing and rewriting `.pntr` on no-op runs (printing an "Up to date" summary) to preserve file bytes and mtime.
 
 ## [0.2.0] - 2026-12-28
 

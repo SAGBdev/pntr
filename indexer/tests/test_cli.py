@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -196,3 +197,56 @@ def test_cli_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     assert excinfo.value.code == 0
     captured = capsys.readouterr()
     assert captured.out.strip() == f"pntr {pyproject_version}"
+
+
+def test_cli_skips_rewrite_on_noop(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "stable"
+    _make_pdf(folder / "a.pdf", ["Alpha content."])
+    _make_pdf(folder / "b.pdf", ["Beta content."])
+
+    created_embedders: list[FakeEmbedder] = []
+
+    def factory(spec: ModelSpec) -> FakeEmbedder:
+        emb = FakeEmbedder(spec)
+        created_embedders.append(emb)
+        return emb
+
+    s1 = cli.index_directory(folder, embedder_factory=factory)
+    assert s1.up_to_date is False
+    assert len(created_embedders) == 1
+
+    pointer_path = folder / ".pntr"
+    bytes_before = pointer_path.read_bytes()
+    old_mtime_ns = pointer_path.stat().st_mtime_ns - 10_000_000_000
+    os.utime(pointer_path, ns=(old_mtime_ns, old_mtime_ns))
+
+    created_embedders.clear()
+    s2 = cli.index_directory(folder, embedder_factory=factory)
+    assert s2.up_to_date is True
+    assert s2.reused_files == 2
+    assert s2.indexed_files == 0
+    assert s2.pointer_bytes == len(bytes_before)
+    assert created_embedders == []
+    assert pointer_path.read_bytes() == bytes_before
+    assert pointer_path.stat().st_mtime_ns == old_mtime_ns
+
+    monkeypatch.setattr(cli, "OnnxEmbedder", FakeEmbedder)
+    cli.main(["index", str(folder)])
+    assert "Up to date" in capsys.readouterr().out
+    assert pointer_path.read_bytes() == bytes_before
+    assert pointer_path.stat().st_mtime_ns == old_mtime_ns
+
+    s3 = cli.index_directory(folder, force=True, embedder_factory=factory)
+    assert s3.up_to_date is False
+    assert pointer_path.stat().st_mtime_ns != old_mtime_ns
+
+    os.utime(pointer_path, ns=(old_mtime_ns, old_mtime_ns))
+    (folder / "b.pdf").unlink()
+    s4 = cli.index_directory(folder, embedder_factory=factory)
+    assert s4.up_to_date is False
+    assert s4.total_files == 1
+    assert pointer_path.stat().st_mtime_ns != old_mtime_ns
