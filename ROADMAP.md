@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.1 Finalize brand mark, favicons & meta tags
-- **Files:** `web/src/lib/assets/favicon.svg`, `web/src/lib/components/HeaderBar.svelte`, `web/src/routes/+layout.svelte`, `web/src/app.html`, `web/static/`
-- **Scope:** Refine the `pntr` mark and favicon SVG, add PNG app icons (`icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png`), and add `<meta name="description">`, light/dark `<meta name="theme-color">`, and Open Graph metadata.
-- **Done when:** Brand mark is consistent across header and icons, all assets resolve under `/` and `/pntr/`, and `<head>` metadata is complete.
-
 ### 2.2 Installable PWA `manifest.webmanifest`
 - **Files:** `web/static/manifest.webmanifest`, `web/src/routes/+layout.svelte`
 - **Scope:** Add a relative-scoped `manifest.webmanifest` (`display: "standalone"`, `start_url: "./"`, `scope: "./"`, theme/background colors matching the dark bento palette) and link it from `+layout.svelte`.

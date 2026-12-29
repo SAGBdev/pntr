@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { LoadedFolder, SavedFolderEntry } from '#lib';
+	import BrandLogotype from './BrandLogotype.svelte';
 	import FolderControl from './FolderControl.svelte';
 
 	interface Props {
@@ -95,17 +96,10 @@
 		{#if !folder}
 			<p class="tagline">Local-first PDF search for university folders</p>
 		{/if}
-		<h1>pntr</h1>
-		<svg class="brand-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-			<path
-				d="M12 3L21 12L12 21L3 12L12 3Z"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linejoin="round"
-			/>
-			<circle cx="12" cy="12" r="2.75" fill="currentColor" />
-		</svg>
+		<h1 class="brand-logo">
+			<span class="sr-only">pntr</span>
+			<BrandLogotype />
+		</h1>
 	</div>
 
 	{#if folderError}
@@ -138,15 +132,12 @@
 		min-inline-size: 0;
 	}
 
-	.brand-mark {
-		color: var(--accent);
+	.brand-logo {
+		display: inline-flex;
+		align-items: center;
 		flex-shrink: 0;
-	}
-
-	h1 {
-		font-size: 1.0625rem;
-		font-weight: 700;
-		letter-spacing: -0.02em;
+		margin: 0;
+		line-height: 1;
 	}
 
 	.tagline {

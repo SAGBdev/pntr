@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- Updated brand identity with the stacked `PN`/`TR.` favicon & PNG app icons (`icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png`), design-system-colored `.pntr` header logotype (`--fg` letters, `--accent` dot), and `<head>` description/theme-color/Open Graph metadata.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
