@@ -84,6 +84,14 @@ def extract_pdf(path: Path) -> ExtractedPdf:
     """Extract normalized 1-based page text and classify scanned/error status."""
     try:
         with pymupdf.open(path) as doc:
+            if doc.needs_pass:
+                return ExtractedPdf(
+                    page_count=0,
+                    pages=[],
+                    scanned_pages=[],
+                    status="error",
+                    error="Password-protected PDF",
+                )
             pages: list[PageText] = []
             scanned_pages: list[int] = []
             for page_num, page in enumerate(doc, start=1):

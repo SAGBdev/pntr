@@ -149,7 +149,32 @@ def index_directory(
     error_count = 0
 
     for rel_path, abs_path in discovered:
-        size, fast_hash = compute_fast_hash(abs_path)
+        try:
+            size, fast_hash = compute_fast_hash(abs_path)
+        except OSError as exc:
+            try:
+                size = abs_path.stat().st_size
+            except OSError:
+                size = 0
+            print(
+                f"Warning: failed to read {rel_path}: {exc}",
+                file=sys.stderr,
+            )
+            files.append(
+                {
+                    "path": rel_path,
+                    "size": size,
+                    "fast_hash": "",
+                    "page_count": 0,
+                    "scanned_pages": [],
+                    "status": "error",
+                    "error": str(exc),
+                }
+            )
+            indexed_count += 1
+            error_count += 1
+            continue
+
         key = (rel_path, size, fast_hash)
         new_file_idx = len(files)
 
@@ -178,21 +203,22 @@ def index_directory(
         else:
             extracted = extract_pdf(abs_path)
             status = extracted.status
+            file_entry: dict[str, Any] = {
+                "path": rel_path,
+                "size": size,
+                "fast_hash": fast_hash,
+                "page_count": extracted.page_count,
+                "scanned_pages": extracted.scanned_pages,
+                "status": status,
+            }
             if status == "error":
+                error_msg = extracted.error or "Unknown extraction error"
+                file_entry["error"] = error_msg
                 print(
-                    f"Warning: failed to read {rel_path}: {extracted.error}",
+                    f"Warning: failed to read {rel_path}: {error_msg}",
                     file=sys.stderr,
                 )
-            files.append(
-                {
-                    "path": rel_path,
-                    "size": size,
-                    "fast_hash": fast_hash,
-                    "page_count": extracted.page_count,
-                    "scanned_pages": extracted.scanned_pages,
-                    "status": status,
-                }
-            )
+            files.append(file_entry)
             for page in extracted.pages:
                 if len(page.text.strip()) == 0:
                     continue

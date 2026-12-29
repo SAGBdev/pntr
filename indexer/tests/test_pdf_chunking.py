@@ -142,6 +142,27 @@ def test_extract_pdf_scanned_partial_and_error(tmp_path: Path) -> None:
     assert res_err.error is not None
 
 
+def test_extract_pdf_password_protected(tmp_path: Path) -> None:
+    locked = tmp_path / "locked.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Secret content.")
+    doc.save(
+        locked,
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        user_pw="secret",
+        owner_pw="owner",
+    )
+    doc.close()
+
+    res = extract_pdf(locked)
+    assert res.status == "error"
+    assert res.page_count == 0
+    assert res.pages == []
+    assert res.scanned_pages == []
+    assert res.error == "Password-protected PDF"
+
+
 def test_chunk_page_basic_and_edge_cases() -> None:
     assert chunk_page("") == []
     assert chunk_page("   \n\t  ") == []

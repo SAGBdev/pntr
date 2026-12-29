@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.3 Isolate per-file I/O errors & persist error reasons in `.pntr`
-- **Files:** `indexer/src/pntr/cli.py`, `indexer/src/pntr/pdf.py`, `indexer/tests/test_cli.py`, `indexer/tests/test_pdf_chunking.py`
-- **Scope:** Wrap `compute_fast_hash` in error handling so one unreadable/locked PDF does not abort the whole indexing run; detect password-protected PDFs explicitly (`doc.needs_pass` → `"Password-protected PDF"`); store an optional `"error": str` field on `files[]` entries when `status == "error"` (backwards-compatible with schema v1).
-- **Done when:** Unreadable, corrupt, and encrypted PDFs record `status: "error"` + `error` message without aborting the run, and unit tests cover each failure mode.
-
 ### 1.4 Windows/Linux path normalization & filesystem edge cases
 - **Files:** `indexer/src/pntr/pdf.py`, `indexer/tests/test_pdf_chunking.py`
 - **Scope:** Pass `onerror` to `os.walk` so unreadable subdirectories warn to stderr instead of silently skipping; guard against broken symlinks; normalize relative POSIX paths to Unicode `NFC` so accented folder/file names (e.g., `Física/`, `Álgebra/`) never trigger false drift across macOS, Linux, and Windows.

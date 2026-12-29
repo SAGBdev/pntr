@@ -250,3 +250,56 @@ def test_cli_skips_rewrite_on_noop(
     assert s4.up_to_date is False
     assert s4.total_files == 1
     assert pointer_path.stat().st_mtime_ns != old_mtime_ns
+
+
+def test_cli_isolates_io_corrupt_and_encrypted_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "errors"
+    _make_pdf(folder / "good.pdf", ["Healthy PDF content."])
+    (folder / "corrupt.pdf").write_bytes(b"corrupt")
+    (folder / "unreadable.pdf").write_bytes(b"%PDF-1.4 placeholder")
+
+    locked_path = folder / "locked.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "Protected content.")
+    doc.save(
+        locked_path,
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        user_pw="secret",
+        owner_pw="owner",
+    )
+    doc.close()
+
+    real_hash = cli.compute_fast_hash
+
+    def fake_hash(path: Path) -> tuple[int, str]:
+        if path.name == "unreadable.pdf":
+            raise PermissionError("Permission denied")
+        return real_hash(path)
+
+    monkeypatch.setattr(cli, "compute_fast_hash", fake_hash)
+
+    summary = cli.index_directory(folder, embedder_factory=FakeEmbedder)
+    assert summary.total_files == 4
+    assert summary.error_files == 3
+    assert summary.chunk_count == 1
+
+    data = read_pointer(folder / ".pntr")
+    by_path = {entry["path"]: entry for entry in data.payload["files"]}
+
+    assert by_path["good.pdf"]["status"] == "ok"
+    assert "error" not in by_path["good.pdf"]
+
+    assert by_path["corrupt.pdf"]["status"] == "error"
+    assert isinstance(by_path["corrupt.pdf"]["error"], str)
+    assert by_path["corrupt.pdf"]["error"] != ""
+
+    assert by_path["locked.pdf"]["status"] == "error"
+    assert by_path["locked.pdf"]["error"] == "Password-protected PDF"
+
+    assert by_path["unreadable.pdf"]["status"] == "error"
+    assert by_path["unreadable.pdf"]["fast_hash"] == ""
+    assert by_path["unreadable.pdf"]["error"] == "Permission denied"
