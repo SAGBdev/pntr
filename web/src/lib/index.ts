@@ -75,7 +75,7 @@ export {
 	type HighlightSegment,
 	type SnippetResult
 } from './search/snippet';
-export { searchRegex } from './search/regex';
+export { searchRegex, type RegexSearchOptions } from './search/regex';
 export { Bm25Index, foldText } from './search/bm25';
 export { searchVectors, type VectorSearchOptions } from './search/vector';
 export { mergeHybridRrf, type HybridMergeOptions } from './search/hybrid';

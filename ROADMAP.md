@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-world folders, broken PDFs, and offline edge cases.
 
-### 1.13 Regex ReDoS / slow-pattern guard
-- **Files:** `web/src/lib/search/regex.ts`, `web/src/lib/search/search.test.ts`
-- **Scope:** Add a per-search wall-clock time budget check across pages in `searchRegex()` (e.g., 250 ms) that stops scanning and returns partial results with a clear warning in `error` if a pathological pattern stalls, and reject obviously empty/invalid patterns cleanly.
-- **Done when:** Slow regex queries abort gracefully instead of hanging the tab, returning a clear warning, with unit test coverage.
-
 ### 1.15 Service Worker precache optimization & update prompt
 - **Files:** `web/src/service-worker/index.ts`, `web/src/routes/+page.svelte`
 - **Scope:** Hoist `precacheSet` out of the `fetch` handler so it is computed once instead of on every request. Avoid surprising mid-session `skipWaiting()` reloads—surface a subtle "Update available — Reload" action when a new SW version is waiting, and verify offline reload under `/pntr/` subpath.

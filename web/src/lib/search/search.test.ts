@@ -107,6 +107,31 @@ describe('searchRegex', () => {
 		expect(res.error).toBeNull();
 		expect(res.totalMatches).toBe(0);
 	});
+
+	it('rejects empty delimited regex patterns cleanly', () => {
+		for (const q of ['//', '//i']) {
+			const res = searchRegex(samplePayload, q);
+			expect(res.hits).toHaveLength(0);
+			expect(res.error).toBe('Regex pattern cannot be empty.');
+		}
+	});
+
+	it('aborts with partial results and a warning when time budget is exceeded', () => {
+		const full = searchRegex(samplePayload, 'a');
+		expect(full.hits.length).toBeGreaterThan(1);
+
+		let calls = 0;
+		const fakeNow = () => {
+			calls++;
+			// First call (startedAt) = 0; after first page completes = 300ms > 250ms budget
+			return calls <= 1 ? 0 : 300;
+		};
+
+		const partial = searchRegex(samplePayload, 'a', { timeBudgetMs: 250, now: fakeNow });
+		expect(partial.hits.length).toBeGreaterThanOrEqual(1);
+		expect(partial.hits.length).toBeLessThan(full.hits.length);
+		expect(partial.error).toContain('timed out');
+	});
 });
 
 describe('Bm25Index', () => {
