@@ -90,6 +90,7 @@
 
 	let copiedKey = $state<string | null>(null);
 	let commandCopied = $state(false);
+	let uiNotice = $state<string | null>(null);
 	let waitingWorker = $state<ServiceWorker | null>(null);
 	const updateAvailable = $derived(waitingWorker !== null);
 
@@ -105,6 +106,7 @@
 	let semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 	let cmdCopyTimer: ReturnType<typeof setTimeout> | null = null;
+	let uiNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 	let reloadOnControllerChange = false;
 
 	const supportsDirectoryPicker = $derived(
@@ -274,8 +276,26 @@
 		isPendingSemantic = false;
 	}
 
+	function dismissUiNotice(): void {
+		if (uiNoticeTimer) {
+			clearTimeout(uiNoticeTimer);
+			uiNoticeTimer = null;
+		}
+		uiNotice = null;
+	}
+
+	function showUiNotice(message: string): void {
+		uiNotice = message;
+		if (uiNoticeTimer) clearTimeout(uiNoticeTimer);
+		uiNoticeTimer = setTimeout(() => {
+			uiNoticeTimer = null;
+			uiNotice = null;
+		}, 5000);
+	}
+
 	function cleanupResources(): void {
 		clearSemanticDebounce();
+		dismissUiNotice();
 		if (driftAbortController) {
 			driftAbortController.abort();
 			driftAbortController = null;
@@ -360,6 +380,7 @@
 		cleanupResources();
 		if (copyTimer) clearTimeout(copyTimer);
 		if (cmdCopyTimer) clearTimeout(cmdCopyTimer);
+		if (uiNoticeTimer) clearTimeout(uiNoticeTimer);
 		if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 			navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
 		}
@@ -740,34 +761,67 @@
 		const url = blobUrls.getUrl(file, hit.path, hit.pageNum, {
 			pagePosition: hit.pagePosition
 		});
-		window.open(url, '_blank', 'noopener,noreferrer');
+		const opened = window.open(url, '_blank', 'noopener,noreferrer');
+		if (opened === null) {
+			showUiNotice(
+				`Browser blocked opening "${hit.fileName}". Allow pop-ups for this site and try again.`
+			);
+		}
+	}
+
+	async function copyTextToClipboard(text: string): Promise<boolean> {
+		if (navigator.clipboard?.writeText) {
+			try {
+				await navigator.clipboard.writeText(text);
+				return true;
+			} catch {
+				// Fall through to execCommand fallback.
+			}
+		}
+
+		try {
+			const textarea = document.createElement('textarea');
+			textarea.value = text;
+			textarea.setAttribute('readonly', '');
+			textarea.style.position = 'fixed';
+			textarea.style.opacity = '0';
+			document.body.appendChild(textarea);
+			try {
+				textarea.select();
+				return document.execCommand('copy');
+			} finally {
+				document.body.removeChild(textarea);
+			}
+		} catch {
+			return false;
+		}
 	}
 
 	async function copyReference(hit: SearchHit): Promise<void> {
 		const ref = `${hit.fileName} p.${hit.pageNum}`;
-		try {
-			await navigator.clipboard.writeText(ref);
-			copiedKey = `${hit.fileIdx}:${hit.pageNum}`;
-			if (copyTimer) clearTimeout(copyTimer);
-			copyTimer = setTimeout(() => {
-				copiedKey = null;
-			}, 1500);
-		} catch {
-			// Clipboard API may be denied in non-secure contexts.
+		const copied = await copyTextToClipboard(ref);
+		if (!copied) {
+			showUiNotice(`Could not copy "${ref}" — clipboard access was denied by the browser.`);
+			return;
 		}
+		copiedKey = `${hit.fileIdx}:${hit.pageNum}`;
+		if (copyTimer) clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			copiedKey = null;
+		}, 1500);
 	}
 
 	async function copyCommand(): Promise<void> {
-		try {
-			await navigator.clipboard.writeText(indexCommand);
-			commandCopied = true;
-			if (cmdCopyTimer) clearTimeout(cmdCopyTimer);
-			cmdCopyTimer = setTimeout(() => {
-				commandCopied = false;
-			}, 1500);
-		} catch {
-			// Clipboard API may be denied in non-secure contexts.
+		const copied = await copyTextToClipboard(indexCommand);
+		if (!copied) {
+			showUiNotice('Could not copy command — clipboard access was denied by the browser.');
+			return;
 		}
+		commandCopied = true;
+		if (cmdCopyTimer) clearTimeout(cmdCopyTimer);
+		cmdCopyTimer = setTimeout(() => {
+			commandCopied = false;
+		}, 1500);
 	}
 
 	async function scrollActiveHitIntoView(): Promise<void> {
@@ -871,6 +925,7 @@
 		{isReopeningFolder}
 		{isReloadingFolder}
 		{folderError}
+		{uiNotice}
 		{theme}
 		{updateAvailable}
 		bind:fileInputEl
@@ -881,6 +936,7 @@
 		onFileInputChange={(e: Event) => void handleFileInputChange(e)}
 		onToggleTheme={toggleTheme}
 		onApplyUpdate={applyServiceWorkerUpdate}
+		onDismissNotice={dismissUiNotice}
 	/>
 
 	<main

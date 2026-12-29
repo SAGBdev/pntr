@@ -10,6 +10,7 @@
 		isReopeningFolder: boolean;
 		isReloadingFolder: boolean;
 		folderError: string | null;
+		uiNotice: string | null;
 		theme: 'dark' | 'light';
 		updateAvailable: boolean;
 		fileInputEl?: HTMLInputElement | null;
@@ -20,6 +21,7 @@
 		onFileInputChange: (event: Event) => void;
 		onToggleTheme: () => void;
 		onApplyUpdate: () => void;
+		onDismissNotice: () => void;
 	}
 
 	let {
@@ -30,6 +32,7 @@
 		isReopeningFolder,
 		isReloadingFolder,
 		folderError,
+		uiNotice,
 		theme,
 		updateAvailable,
 		fileInputEl = $bindable(null),
@@ -39,7 +42,8 @@
 		onForgetSaved,
 		onFileInputChange,
 		onToggleTheme,
-		onApplyUpdate
+		onApplyUpdate,
+		onDismissNotice
 	}: Props = $props();
 </script>
 
@@ -106,6 +110,13 @@
 
 	{#if folderError}
 		<p class="alert-banner header-error" role="alert">{folderError}</p>
+	{/if}
+
+	{#if uiNotice}
+		<div class="alert-banner header-notice" data-tone="warn" role="status" aria-live="polite">
+			<p>{uiNotice}</p>
+			<button type="button" class="btn btn-ghost btn-sm" onclick={onDismissNotice}>Dismiss</button>
+		</div>
 	{/if}
 </header>
 
@@ -213,7 +224,8 @@
 		transform: translateX(1rem);
 	}
 
-	.header-error {
+	.header-error,
+	.header-notice {
 		flex-basis: 100%;
 	}
 

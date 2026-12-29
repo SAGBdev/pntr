@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Isolated per-file hashing/read errors in the indexer, explicitly detected password-protected PDFs, and persisted optional `files[].error` reasons in `.pntr`.
 - Normalized relative POSIX paths to Unicode `NFC` across indexer and web reader, skipped broken symlinks, and warned on unreadable directories during `os.walk`.
 - Added a 250 ms time-budget guard and empty-pattern rejection to `searchRegex()` so slow regex patterns return partial results with a warning instead of stalling the tab.
+- Added clipboard `execCommand` fallback and accessible header notices for denied clipboard permissions or blocked PDF pop-ups.
 - Validated `.pntr` payload entry shapes, tuple bounds, and character offsets strictly in the web reader and caught `pointerFile.arrayBuffer()` read failures cleanly.
 
 ## [0.2.0] - 2026-12-28
