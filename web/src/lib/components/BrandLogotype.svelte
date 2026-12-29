@@ -1,5 +1,14 @@
+<script lang="ts">
+	interface Props {
+		dotState?: 'ready' | 'empty' | 'missing' | 'warming' | 'warn' | 'error';
+	}
+
+	let { dotState = 'ready' }: Props = $props();
+</script>
+
 <svg
 	class="brand-logotype"
+	data-dot-state={dotState}
 	xmlns="http://www.w3.org/2000/svg"
 	viewBox="136.15 48 687.7 224"
 	width="688"
@@ -32,5 +41,46 @@
 
 	.brand-logotype #pntr-logotype-dot {
 		fill: var(--accent);
+		transition:
+			fill var(--dur-fast) var(--ease-snappy),
+			stroke var(--dur-fast) var(--ease-snappy),
+			opacity var(--dur-fast) var(--ease-snappy);
+	}
+
+	.brand-logotype[data-dot-state='empty'] #pntr-logotype-dot,
+	.brand-logotype[data-dot-state='missing'] #pntr-logotype-dot {
+		fill: transparent;
+		stroke: var(--fg-muted);
+		stroke-width: 15;
+	}
+
+	.brand-logotype[data-dot-state='warming'] #pntr-logotype-dot {
+		fill: var(--accent);
+		animation: dot-pulse 2.2s ease-in-out infinite;
+	}
+
+	.brand-logotype[data-dot-state='warn'] #pntr-logotype-dot {
+		fill: var(--status-warn);
+	}
+
+	.brand-logotype[data-dot-state='error'] #pntr-logotype-dot {
+		fill: var(--status-error);
+	}
+
+	@keyframes dot-pulse {
+		0%,
+		100% {
+			opacity: 1;
+		}
+		50% {
+			opacity: 0.35;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.brand-logotype[data-dot-state='warming'] #pntr-logotype-dot {
+			animation: none;
+			opacity: 0.85;
+		}
 	}
 </style>

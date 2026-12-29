@@ -922,7 +922,10 @@
 
 <div class="app-shell">
 	<HeaderBar
+		{appState}
+		{semanticState}
 		{folder}
+		{parsedPointer}
 		{savedFolder}
 		{supportsDirectoryPicker}
 		{canReloadFolder}
@@ -932,6 +935,8 @@
 		{uiNotice}
 		{theme}
 		{updateAvailable}
+		{indexCommand}
+		{commandCopied}
 		bind:fileInputEl
 		onOpenPicker={() => void handleDirectoryPicker()}
 		onReopenSaved={() => void reopenSavedFolder(true)}
@@ -941,6 +946,7 @@
 		onToggleTheme={toggleTheme}
 		onApplyUpdate={applyServiceWorkerUpdate}
 		onDismissNotice={dismissUiNotice}
+		onCopyCommand={() => void copyCommand()}
 	/>
 
 	<main
