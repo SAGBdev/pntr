@@ -27,6 +27,11 @@ export interface DriftReport {
 	deleted: string[];
 }
 
+export interface DetectDriftOptions {
+	signal?: AbortSignal;
+	concurrency?: number;
+}
+
 export interface PdfOpenOptions {
 	pagePosition?: number;
 }
@@ -291,11 +296,26 @@ export async function computeFastHash(file: File): Promise<string> {
 	return bytesToHex(digest);
 }
 
+const DEFAULT_DRIFT_CONCURRENCY = 6;
+
+function throwIfAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) {
+		throw new DOMException('Drift check aborted.', 'AbortError');
+	}
+}
+
 export async function detectDrift(
 	folder: LoadedFolder,
-	payload: PointerPayload
+	payload: PointerPayload,
+	options?: DetectDriftOptions
 ): Promise<DriftReport> {
+	const signal = options?.signal;
+	const concurrency = Math.max(1, options?.concurrency ?? DEFAULT_DRIFT_CONCURRENCY);
+	throwIfAborted(signal);
+
 	const rules = await readIgnoreRules(folder.ignoreFile);
+	throwIfAborted(signal);
+
 	const indexed = new Map<string, PointerFileEntry>();
 	for (const entry of payload.files) {
 		indexed.set(normalizePosixPath(entry.path), entry);
@@ -304,6 +324,7 @@ export async function detectDrift(
 	const seen = new Set<string>();
 	const added: string[] = [];
 	const modified: string[] = [];
+	const toHash: Array<{ path: string; pdf: FolderPdf; entry: PointerFileEntry }> = [];
 
 	for (const pdf of folder.pdfs) {
 		const normalized = normalizePosixPath(pdf.path);
@@ -318,10 +339,26 @@ export async function detectDrift(
 			modified.push(normalized);
 			continue;
 		}
-		const hash = await computeFastHash(pdf.file);
-		if (hash !== entry.fast_hash.toLowerCase()) {
-			modified.push(normalized);
-		}
+		toHash.push({ path: normalized, pdf, entry });
+	}
+
+	if (toHash.length > 0) {
+		let cursor = 0;
+		const workerCount = Math.min(concurrency, toHash.length);
+		const runWorker = async (): Promise<void> => {
+			while (true) {
+				throwIfAborted(signal);
+				const idx = cursor++;
+				if (idx >= toHash.length) return;
+				const item = toHash[idx];
+				const hash = await computeFastHash(item.pdf.file);
+				throwIfAborted(signal);
+				if (hash !== item.entry.fast_hash.toLowerCase()) {
+					modified.push(item.path);
+				}
+			}
+		};
+		await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 	}
 
 	const deleted: string[] = [];

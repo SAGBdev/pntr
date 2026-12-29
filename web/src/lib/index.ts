@@ -39,6 +39,7 @@ export {
 	loadFromFileList,
 	normalizePosixPath,
 	type BlobUrlManager,
+	type DetectDriftOptions,
 	type DriftReport,
 	type FolderPdf,
 	type LoadedFolder,

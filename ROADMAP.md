@@ -15,11 +15,6 @@ Lock the `.pntr` v1 contract and harden both CLI and Web Reader against real-wor
 - **Scope:** Retain the active `FileSystemDirectoryHandle` (Chromium) in memory so users can click **Reload** in the header or inside the drift popover to re-read `.pntr` and re-run drift detection in place without re-opening the OS folder picker.
 - **Done when:** Clicking Reload refreshes `.pntr`, clears resolved drift, preserves current query/subject when valid, and is hidden cleanly on Firefox/Safari fallback.
 
-### 1.12 Non-blocking drift hashing & bounded concurrency
-- **Files:** `web/src/lib/folder.ts`, `web/src/lib/folder.test.ts`, `web/src/routes/+page.svelte`
-- **Scope:** Replace sequential `await computeFastHash` in `detectDrift()` with bounded concurrency (e.g., 6 files in flight) and an `AbortSignal` so switching folders mid-drift cancels stale work immediately.
-- **Done when:** `detectDrift()` supports `AbortSignal`, hashes concurrently without blocking folder switches, and passes unit tests.
-
 ### 1.13 Regex ReDoS / slow-pattern guard
 - **Files:** `web/src/lib/search/regex.ts`, `web/src/lib/search/search.test.ts`
 - **Scope:** Add a per-search wall-clock time budget check across pages in `searchRegex()` (e.g., 250 ms) that stops scanning and returns partial results with a clear warning in `error` if a pathological pattern stalls, and reject obviously empty/invalid patterns cleanly.

@@ -307,3 +307,76 @@ describe('.pntrignore support', () => {
 		expect(loaded.ignoreFile?.name).toBe('.pntrignore');
 	});
 });
+
+describe('detectDrift concurrency and AbortSignal', () => {
+	it('rejects immediately with AbortError when signal is already aborted', async () => {
+		const file = makeFile('a.pdf', 'same', 'Uni/a.pdf');
+		const hash = await computeFastHash(file);
+		const payload: PointerPayload = {
+			files: [
+				{
+					path: 'a.pdf',
+					size: file.size,
+					fast_hash: hash,
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			pages: [],
+			chunks: []
+		};
+		const controller = new AbortController();
+		controller.abort();
+
+		await expect(
+			detectDrift(loadFromFileList([file]), payload, { signal: controller.signal })
+		).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('hashes concurrently with bounded limit and cancels mid-flight on abort', async () => {
+		const files = Array.from({ length: 6 }, (_, i) =>
+			makeFile(`f${i}.pdf`, `content-${i}`, `Uni/f${i}.pdf`)
+		);
+		const hashes = await Promise.all(files.map((f) => computeFastHash(f)));
+		const payload: PointerPayload = {
+			files: files.map((f, i) => ({
+				path: `f${i}.pdf`,
+				size: f.size,
+				fast_hash: i % 2 === 0 ? hashes[i] : '00'.repeat(32),
+				page_count: 1,
+				scanned_pages: [],
+				status: 'ok'
+			})),
+			pages: [],
+			chunks: []
+		};
+
+		const report = await detectDrift(loadFromFileList(files), payload, { concurrency: 2 });
+		expect(report).toEqual({
+			added: [],
+			modified: ['f1.pdf', 'f3.pdf', 'f5.pdf'],
+			deleted: []
+		});
+
+		const controller = new AbortController();
+		const slowFiles = files.map((f, i) => {
+			const original = f.arrayBuffer.bind(f);
+			Object.defineProperty(f, 'arrayBuffer', {
+				value: async () => {
+					if (i === 0) controller.abort();
+					return original();
+				},
+				configurable: true
+			});
+			return f;
+		});
+
+		await expect(
+			detectDrift(loadFromFileList(slowFiles), payload, {
+				concurrency: 2,
+				signal: controller.signal
+			})
+		).rejects.toMatchObject({ name: 'AbortError' });
+	});
+});

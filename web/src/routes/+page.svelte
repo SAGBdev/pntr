@@ -94,6 +94,7 @@
 	let bm25Index: Bm25Index | null = null;
 	let embedClient: EmbedClient | null = null;
 	let blobUrls = createBlobUrlManager();
+	let driftAbortController: AbortController | null = null;
 	let searchSeq = 0;
 	let semanticDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -266,6 +267,10 @@
 
 	function cleanupResources(): void {
 		clearSemanticDebounce();
+		if (driftAbortController) {
+			driftAbortController.abort();
+			driftAbortController = null;
+		}
 		searchSeq += 1;
 		bm25Index = null;
 		blobUrls.revokeAll();
@@ -396,10 +401,22 @@
 		startSemanticWorker(parsed);
 		void runSearch();
 
+		const controller = new AbortController();
+		driftAbortController = controller;
 		try {
-			drift = await detectDrift(nextFolder, parsed.payload);
+			const result = await detectDrift(nextFolder, parsed.payload, {
+				signal: controller.signal
+			});
+			if (controller.signal.aborted || driftAbortController !== controller) return;
+			drift = result;
 		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			if (controller.signal.aborted || driftAbortController !== controller) return;
 			folderError = `Failed to check folder drift: ${err instanceof Error ? err.message : String(err)}`;
+		} finally {
+			if (driftAbortController === controller) {
+				driftAbortController = null;
+			}
 		}
 	}
 
