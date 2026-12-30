@@ -49,6 +49,16 @@
 		onRetrySemantic
 	}: Props = $props();
 
+	let footerBarEl = $state<HTMLDivElement | null>(null);
+	let popoverBottomOffset = $state('3.5rem');
+
+	function handlePopoverBeforeToggle(event: ToggleEvent): void {
+		if (event.newState !== 'open' || !footerBarEl) return;
+		const rect = footerBarEl.getBoundingClientRect();
+		const offset = Math.max(8, Math.round(window.innerHeight - rect.top + 8));
+		popoverBottomOffset = `${offset}px`;
+	}
+
 	const isOfflineSemantic = $derived(
 		semanticState === 'error' && Boolean(semanticError?.startsWith('Offline'))
 	);
@@ -116,7 +126,7 @@
 		</div>
 	{/if}
 
-	<div class="footer-bar">
+	<div class="footer-bar" bind:this={footerBarEl}>
 		<div class="footer-telemetry">
 			<dl class="footer-stats mono tabular">
 				<div class="stat-inline">
@@ -149,111 +159,143 @@
 			</div>
 
 			{#if drift && driftCount > 0}
-				<details class="footer-drawer" data-tone="warn">
-					<summary class="mono tabular" title={driftSummaryTitle}>
-						<span aria-hidden="true">⚠</span>
-						{driftCount} drift
-					</summary>
-					<div class="drawer-popover">
-						<p class="popover-title mono">{driftSummaryTitle}</p>
-						<div class="cmd-strip">
-							<code>{indexCommand}</code>
-							<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
-								{commandCopied ? 'Copied' : 'Copy'}
-							</button>
-						</div>
+				<button
+					type="button"
+					class="drawer-trigger mono tabular"
+					data-tone="warn"
+					popovertarget="pntr-health-drift"
+					title={driftSummaryTitle}
+				>
+					<span aria-hidden="true">⚠</span>
+					{driftCount} drift
+				</button>
+				<div
+					id="pntr-health-drift"
+					class="drawer-popover"
+					popover="auto"
+					style:--popover-bottom={popoverBottomOffset}
+					onbeforetoggle={handlePopoverBeforeToggle}
+					aria-label={driftSummaryTitle}
+				>
+					<p class="popover-title mono">{driftSummaryTitle}</p>
+					<div class="cmd-strip">
+						<code>{indexCommand}</code>
+						<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
+							{commandCopied ? 'Copied' : 'Copy'}
+						</button>
+					</div>
+					<button
+						type="button"
+						class="cmd-alt-link"
+						aria-pressed={useLocalClone}
+						onclick={onToggleLocalClone}
+					>
+						{useLocalClone
+							? 'No local clone? Switch to GitHub command'
+							: 'Using a local clone? Switch to ./indexer'}
+					</button>
+					{#if canReloadFolder}
 						<button
 							type="button"
-							class="cmd-alt-link"
-							aria-pressed={useLocalClone}
-							onclick={onToggleLocalClone}
+							class="btn btn-accent btn-sm popover-reload"
+							disabled={isReloadingFolder}
+							onclick={onReloadFolder}
 						>
-							{useLocalClone
-								? 'No local clone? Switch to GitHub command'
-								: 'Using a local clone? Switch to ./indexer'}
+							{isReloadingFolder ? 'Reloading…' : 'Reload folder'}
 						</button>
-						{#if canReloadFolder}
-							<button
-								type="button"
-								class="btn btn-accent btn-sm popover-reload"
-								disabled={isReloadingFolder}
-								onclick={onReloadFolder}
-							>
-								{isReloadingFolder ? 'Reloading…' : 'Reload folder'}
-							</button>
-						{/if}
-						{#if drift.added.length > 0}
-							<h3>Added ({drift.added.length})</h3>
-							<ul class="file-list mono">
-								{#each drift.added as path (path)}
-									<li>{path}</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if drift.modified.length > 0}
-							<h3>Modified ({drift.modified.length})</h3>
-							<ul class="file-list mono">
-								{#each drift.modified as path (path)}
-									<li>{path}</li>
-								{/each}
-							</ul>
-						{/if}
-						{#if drift.deleted.length > 0}
-							<h3>Deleted ({drift.deleted.length})</h3>
-							<ul class="file-list mono">
-								{#each drift.deleted as path (path)}
-									<li>{path}</li>
-								{/each}
-							</ul>
-						{/if}
-					</div>
-				</details>
+					{/if}
+					{#if drift.added.length > 0}
+						<h3>Added ({drift.added.length})</h3>
+						<ul class="file-list mono">
+							{#each drift.added as path (path)}
+								<li>{path}</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if drift.modified.length > 0}
+						<h3>Modified ({drift.modified.length})</h3>
+						<ul class="file-list mono">
+							{#each drift.modified as path (path)}
+								<li>{path}</li>
+							{/each}
+						</ul>
+					{/if}
+					{#if drift.deleted.length > 0}
+						<h3>Deleted ({drift.deleted.length})</h3>
+						<ul class="file-list mono">
+							{#each drift.deleted as path (path)}
+								<li>{path}</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
 			{/if}
 
 			{#if scannedFiles.length > 0}
-				<details class="footer-drawer" data-tone="warn">
-					<summary class="mono tabular" title={scannedSummaryTitle}>
-						<span aria-hidden="true">⚠</span>
-						{scannedFiles.length} scanned
-					</summary>
-					<div class="drawer-popover">
-						<p class="popover-title mono">{scannedSummaryTitle}</p>
-						<ul class="file-list mono">
-							{#each scannedFiles as file (file.path)}
-								<li>
-									{file.path} ({file.scanned_pages.length}/{file.page_count} empty
-									{#if file.scanned_pages.length > 0}
-										— p.{file.scanned_pages.slice(0, 12).join(', p.')}{file.scanned_pages.length >
-										12
-											? ', …'
-											: ''}
-									{/if})
-								</li>
-							{/each}
-						</ul>
-					</div>
-				</details>
+				<button
+					type="button"
+					class="drawer-trigger mono tabular"
+					data-tone="warn"
+					popovertarget="pntr-health-scanned"
+					title={scannedSummaryTitle}
+				>
+					<span aria-hidden="true">⚠</span>
+					{scannedFiles.length} scanned
+				</button>
+				<div
+					id="pntr-health-scanned"
+					class="drawer-popover"
+					popover="auto"
+					style:--popover-bottom={popoverBottomOffset}
+					onbeforetoggle={handlePopoverBeforeToggle}
+					aria-label={scannedSummaryTitle}
+				>
+					<p class="popover-title mono">{scannedSummaryTitle}</p>
+					<ul class="file-list mono">
+						{#each scannedFiles as file (file.path)}
+							<li>
+								{file.path} ({file.scanned_pages.length}/{file.page_count} empty
+								{#if file.scanned_pages.length > 0}
+									— p.{file.scanned_pages.slice(0, 12).join(', p.')}{file.scanned_pages.length > 12
+										? ', …'
+										: ''}
+								{/if})
+							</li>
+						{/each}
+					</ul>
+				</div>
 			{/if}
 
 			{#if errorFiles.length > 0}
-				<details class="footer-drawer" data-tone="error">
-					<summary class="mono tabular" title={errorSummaryTitle}>
-						<span aria-hidden="true">⚠</span>
-						{errorFiles.length} error{errorFiles.length === 1 ? '' : 's'}
-					</summary>
-					<div class="drawer-popover">
-						<p class="popover-title mono">{errorSummaryTitle}</p>
-						<ul class="file-list mono">
-							{#each errorFiles as file (file.path)}
-								<li>
-									<span>{file.path}</span>{#if file.error}<span class="error-reason">
-											— {file.error}
-										</span>{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				</details>
+				<button
+					type="button"
+					class="drawer-trigger mono tabular"
+					data-tone="error"
+					popovertarget="pntr-health-errors"
+					title={errorSummaryTitle}
+				>
+					<span aria-hidden="true">⚠</span>
+					{errorFiles.length} error{errorFiles.length === 1 ? '' : 's'}
+				</button>
+				<div
+					id="pntr-health-errors"
+					class="drawer-popover"
+					popover="auto"
+					style:--popover-bottom={popoverBottomOffset}
+					onbeforetoggle={handlePopoverBeforeToggle}
+					aria-label={errorSummaryTitle}
+				>
+					<p class="popover-title mono">{errorSummaryTitle}</p>
+					<ul class="file-list mono">
+						{#each errorFiles as file (file.path)}
+							<li>
+								<span>{file.path}</span>{#if file.error}<span class="error-reason">
+										— {file.error}
+									</span>{/if}
+							</li>
+						{/each}
+					</ul>
+				</div>
 			{/if}
 		</div>
 
@@ -410,13 +452,8 @@
 		background-color: var(--accent);
 	}
 
-	/* Compact inline warning pills with upward-opening popover anchored to footer bar */
-	.footer-drawer {
-		position: static;
-	}
-
-	.footer-drawer summary {
-		cursor: pointer;
+	/* Compact inline warning pills with native Popover API drawers */
+	.drawer-trigger {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
@@ -431,40 +468,42 @@
 		color: var(--status-warn);
 		background-color: color-mix(in oklch, var(--status-warn) 15%, transparent);
 		border: 1px solid color-mix(in oklch, var(--status-warn) 35%, transparent);
-		list-style: none;
 		transition: background-color var(--dur-fast) var(--ease-snappy);
 	}
 
-	.footer-drawer summary:hover {
+	.drawer-trigger:hover {
 		background-color: color-mix(in oklch, var(--status-warn) 24%, transparent);
 	}
 
-	.footer-drawer summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.footer-drawer[data-tone='error'] summary {
+	.drawer-trigger[data-tone='error'] {
 		color: var(--status-error);
 		background-color: color-mix(in oklch, var(--status-error) 15%, transparent);
 		border-color: color-mix(in oklch, var(--status-error) 35%, transparent);
 	}
 
-	.footer-drawer[data-tone='error'] summary:hover {
+	.drawer-trigger[data-tone='error']:hover {
 		background-color: color-mix(in oklch, var(--status-error) 24%, transparent);
 	}
 
 	.drawer-popover {
-		position: absolute;
-		inset-block-end: calc(100% + 0.5rem);
-		inset-inline-start: 0;
-		z-index: var(--z-popover);
-		inline-size: min(28rem, 100%);
-		display: grid;
-		gap: var(--space-2);
+		position: fixed;
+		inset: auto;
+		inset-block-end: var(--popover-bottom, 3.5rem);
+		inset-inline-start: max(var(--space-3), calc((100vw - 92rem) / 2 + var(--space-3)));
+		inline-size: min(28rem, calc(100vw - 2 * var(--space-3)));
+		max-block-size: min(60dvh, 26rem);
+		overflow-y: auto;
+		margin: 0;
 		padding: var(--space-3);
 		border-radius: var(--radius-md);
 		background-color: var(--surface);
 		border: 1px solid var(--border-strong);
+		color: var(--fg);
+	}
+
+	.drawer-popover:popover-open {
+		display: grid;
+		gap: var(--space-2);
 	}
 
 	.popover-title {

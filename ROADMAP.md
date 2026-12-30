@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.5 Native Popover API for `HealthPanel` drawers
-- **Files:** `web/src/lib/components/HealthPanel.svelte`
-- **Scope:** Replace `<details class="footer-drawer">` popovers with native HTML `popover` + `popovertarget` so clicking outside or pressing `Escape` dismisses them, opening one closes the others, and positioning stays inside the viewport on narrow screens.
-- **Done when:** All three health drawers (drift, scanned, errors) support light-dismiss, `Escape`, mutual exclusion, and zero horizontal overflow on `390px` viewports.
-
 ### 2.6 Extract shared UI primitives & slim `+page.svelte`
 - **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/CopyCommandStrip.svelte`, `web/src/lib/components/EmptyState.svelte`, `web/src/lib/components/HealthPanel.svelte`, `web/src/lib/session.svelte.ts` (or similar)
 - **Scope:** Extract the duplicated copyable `uvx` command strip into `CopyCommandStrip.svelte` and move folder/search state orchestration out of the 875-line `+page.svelte` into a clean Svelte 5 `.svelte.ts` state module.
