@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.2 Installable PWA `manifest.webmanifest`
-- **Files:** `web/static/manifest.webmanifest`, `web/src/routes/+layout.svelte`
-- **Scope:** Add a relative-scoped `manifest.webmanifest` (`display: "standalone"`, `start_url: "./"`, `scope: "./"`, theme/background colors matching the dark bento palette) and link it from `+layout.svelte`.
-- **Done when:** Chromium recognizes `pntr` as an installable offline PWA both locally and under a subpath build (`BASE_PATH=/pntr`).
-
 ### 2.3 Eliminate theme FOUC & support `prefers-color-scheme`
 - **Files:** `web/src/app.html`, `web/src/routes/+page.svelte`, `web/src/app.css`
 - **Scope:** Add a minimal inline `<script>` in `app.html` before first paint that reads `localStorage['pntr-theme']` or falls back to `window.matchMedia('(prefers-color-scheme: light)')` and sets `document.documentElement.dataset.theme`. Sync `theme` state in `+page.svelte` from that initial value.
