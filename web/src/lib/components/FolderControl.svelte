@@ -143,9 +143,9 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		min-block-size: 1.95rem;
-		padding-block: 0.2rem;
-		padding-inline: 0.65rem;
+		min-block-size: var(--control-sm);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2-5);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background-color: var(--surface);
@@ -183,7 +183,7 @@
 
 	.folder-sep {
 		inline-size: 1px;
-		block-size: 0.85rem;
+		block-size: var(--space-3);
 		background-color: var(--border-strong);
 		flex-shrink: 0;
 	}

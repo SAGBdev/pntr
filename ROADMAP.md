@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.4 Design-system token sweep (zero magic values)
-- **Files:** `web/src/app.css`, `web/src/lib/components/*.svelte`
-- **Scope:** Audit all component `<style>` blocks against `web/SPEC.md` Section 3: add missing semantic/primitive tokens (`--space-1-5`, `--space-2-5`, `--text-2xs`, `--control-sm`, `--control-md`) in `app.css` and replace raw one-off `rem`/`px` spacing, font sizes, and control heights across components.
-- **Done when:** No ad-hoc magic spacing/font/height values remain in components, and visual layout holds at `390px`, `800px`, and `1280px`.
-
 ### 2.5 Native Popover API for `HealthPanel` drawers
 - **Files:** `web/src/lib/components/HealthPanel.svelte`
 - **Scope:** Replace `<details class="footer-drawer">` popovers with native HTML `popover` + `popovertarget` so clicking outside or pressing `Escape` dismisses them, opening one closes the others, and positioning stays inside the viewport on narrow screens.

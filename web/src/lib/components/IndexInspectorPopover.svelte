@@ -214,8 +214,8 @@
 	.inspector-status {
 		margin-inline-start: auto;
 		font-size: var(--text-xs);
-		padding-block: 0.125rem;
-		padding-inline: 0.45rem;
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
 		border-radius: var(--radius-pill);
 		background-color: var(--surface-control);
 		color: var(--fg-muted);
@@ -239,8 +239,8 @@
 	.inspector-close {
 		display: inline-grid;
 		place-items: center;
-		inline-size: 1.75rem;
-		block-size: 1.75rem;
+		inline-size: var(--control-sm);
+		block-size: var(--control-sm);
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius-sm);
@@ -314,7 +314,7 @@
 	.inspector-link {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.25rem;
+		gap: var(--space-1);
 		color: var(--fg-muted);
 		text-decoration: none;
 		transition: color var(--dur-fast) var(--ease-snappy);

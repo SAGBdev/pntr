@@ -162,7 +162,7 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding-block: 0.7rem;
+		padding-block: var(--space-3);
 		padding-inline: var(--space-4);
 		border-block-end: 1px solid var(--border);
 		min-block-size: 2.625rem;
@@ -179,7 +179,7 @@
 	.results-stats {
 		font-size: var(--text-xs);
 		color: var(--fg-muted);
-		min-block-size: 1.125rem;
+		min-block-size: var(--space-4);
 	}
 
 	.results-stats strong {

@@ -162,7 +162,7 @@
 		background: transparent;
 		font-size: var(--text-md);
 		color: var(--fg);
-		padding-block: 0.5rem;
+		padding-block: var(--space-2);
 	}
 
 	.search-input:focus {
@@ -180,13 +180,13 @@
 	.clear-btn {
 		display: inline-grid;
 		place-items: center;
-		inline-size: 1.625rem;
-		block-size: 1.625rem;
+		inline-size: var(--control-sm);
+		block-size: var(--control-sm);
 		border: 0;
 		border-radius: var(--radius-pill);
 		background-color: var(--surface);
 		color: var(--fg-muted);
-		font-size: 1rem;
+		font-size: var(--text-md);
 		line-height: 1;
 		flex-shrink: 0;
 	}
@@ -200,9 +200,9 @@
 		align-items: center;
 		gap: var(--space-1);
 		flex-shrink: 0;
-		min-block-size: 1.625rem;
-		padding-block: 0.2rem;
-		padding-inline: 0.6rem;
+		min-block-size: var(--control-sm);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2-5);
 		border-radius: var(--radius-sm);
 		font-size: var(--text-xs);
 		font-weight: 700;
@@ -241,18 +241,18 @@
 	.mode-segmented {
 		display: inline-flex;
 		align-items: center;
-		padding: 0.1875rem;
+		padding: var(--space-0-5);
 		border-radius: var(--radius-md);
 		background-color: var(--surface-control);
-		gap: 0.1875rem;
+		gap: var(--space-0-5);
 	}
 
 	.seg-btn {
-		min-block-size: 1.875rem;
+		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-3);
 		border: 0;
-		border-radius: calc(var(--radius-md) - 0.1875rem);
+		border-radius: calc(var(--radius-md) - var(--space-0-5));
 		background-color: transparent;
 		color: var(--fg-muted);
 		font-size: var(--text-xs);

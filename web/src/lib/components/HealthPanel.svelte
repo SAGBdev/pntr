@@ -289,7 +289,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2) var(--space-3);
-		padding-block: 0.375rem;
+		padding-block: var(--space-1-5);
 		padding-inline: var(--space-3);
 		border-radius: var(--radius-md);
 		background-color: var(--surface);
@@ -300,14 +300,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.45rem 0.65rem;
+		gap: var(--space-1-5) var(--space-2-5);
 		min-inline-size: 0;
 	}
 
 	.footer-stats {
 		display: inline-flex;
 		align-items: baseline;
-		gap: 0.35rem;
+		gap: var(--space-1-5);
 		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		white-space: nowrap;
@@ -316,7 +316,7 @@
 	.stat-inline {
 		display: inline-flex;
 		align-items: baseline;
-		gap: 0.2rem;
+		gap: var(--space-1);
 	}
 
 	.stat-inline dd {
@@ -338,7 +338,7 @@
 	.model-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.375rem;
+		gap: var(--space-1-5);
 		font-size: var(--text-xs);
 		white-space: nowrap;
 		min-inline-size: 0;
@@ -354,8 +354,8 @@
 	}
 
 	.status-dot {
-		inline-size: 0.5rem;
-		block-size: 0.5rem;
+		inline-size: var(--space-2);
+		block-size: var(--space-2);
 		border-radius: var(--radius-pill);
 		background-color: var(--fg-muted);
 		flex-shrink: 0;
@@ -419,9 +419,9 @@
 		cursor: pointer;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.3rem;
+		gap: var(--space-1);
 		min-block-size: 1.5rem;
-		padding-block: 0.125rem;
+		padding-block: var(--space-0-5);
 		padding-inline: var(--space-2);
 		border-radius: var(--radius-pill);
 		font-size: var(--text-xs);
@@ -502,7 +502,7 @@
 	.footer-shortcuts {
 		display: none;
 		align-items: center;
-		gap: 0.65rem;
+		gap: var(--space-2-5);
 		font-size: var(--text-xs);
 		color: var(--fg-muted);
 		white-space: nowrap;

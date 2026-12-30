@@ -40,7 +40,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		padding-block: 0.55rem;
+		padding-block: var(--space-2);
 		padding-inline: var(--space-3);
 		border-radius: var(--radius-md);
 		overflow: hidden;
@@ -49,21 +49,21 @@
 	.panel-eyebrow {
 		float: inline-start;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--fg-muted);
 		flex-shrink: 0;
 		margin-inline-end: var(--space-2);
-		line-height: 1.875rem;
+		line-height: var(--control-sm);
 	}
 
 	.subject-list {
 		display: flex;
 		align-items: center;
 		flex-wrap: nowrap;
-		gap: 0.25rem;
+		gap: var(--space-1);
 		overflow-x: auto;
 		scrollbar-width: thin;
 		scrollbar-color: var(--border-strong) transparent;
@@ -72,9 +72,9 @@
 
 	.subject-item {
 		flex-shrink: 0;
-		min-block-size: 1.875rem;
+		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
-		padding-inline: 0.65rem;
+		padding-inline: var(--space-2-5);
 		border: 1px solid transparent;
 		border-radius: var(--radius-pill);
 		background-color: transparent;
@@ -114,7 +114,7 @@
 			inline-size: 100%;
 			margin-inline-end: 0;
 			margin-block-end: var(--space-2);
-			padding-inline: 0.65rem;
+			padding-inline: var(--space-2-5);
 			line-height: 1.15;
 		}
 
@@ -123,14 +123,14 @@
 			flex-direction: column;
 			align-items: stretch;
 			overflow-x: visible;
-			gap: 0.2rem;
+			gap: var(--space-1);
 		}
 
 		.subject-item {
 			inline-size: 100%;
-			min-block-size: 2rem;
-			padding-block: 0.35rem;
-			padding-inline: 0.65rem;
+			min-block-size: var(--control-md);
+			padding-block: var(--space-1-5);
+			padding-inline: var(--space-2-5);
 			border-radius: var(--radius-sm);
 			overflow: hidden;
 			text-overflow: ellipsis;

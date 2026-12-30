@@ -129,7 +129,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-1-5);
 		min-inline-size: 0;
 	}
 
@@ -137,11 +137,11 @@
 		display: inline-flex;
 		align-items: center;
 		font-family: var(--font-mono);
-		font-size: 0.6875rem;
+		font-size: var(--text-2xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
-		padding-block: 0.14rem;
-		padding-inline: 0.45rem;
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
 		border-radius: var(--radius-xs);
 		color: var(--row-accent);
 		background-color: color-mix(in oklch, var(--row-accent) 15%, transparent);
@@ -159,8 +159,8 @@
 	.result-subject {
 		font-size: var(--text-xs);
 		color: var(--fg-muted);
-		padding-block: 0.08rem;
-		padding-inline: 0.4rem;
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-1-5);
 		border-radius: var(--radius-xs);
 		background-color: var(--surface-control);
 	}
@@ -174,14 +174,14 @@
 	.result-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.375rem;
+		gap: var(--space-1-5);
 		flex-shrink: 0;
 	}
 
 	.keycap-on-accent {
 		min-inline-size: 1.125rem;
 		block-size: 1.125rem;
-		font-size: 0.625rem;
+		font-size: var(--text-2xs);
 		color: var(--fg-on-accent);
 		border-color: color-mix(in oklch, var(--fg-on-accent) 45%, transparent);
 	}
@@ -189,7 +189,7 @@
 	.keycap-subtle {
 		min-inline-size: 1.125rem;
 		block-size: 1.125rem;
-		font-size: 0.625rem;
+		font-size: var(--text-2xs);
 	}
 
 	.result-snippet {

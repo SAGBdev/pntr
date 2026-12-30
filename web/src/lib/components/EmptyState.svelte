@@ -226,8 +226,8 @@
 	}
 
 	.cap-dot {
-		inline-size: 0.625rem;
-		block-size: 0.625rem;
+		inline-size: var(--space-2-5);
+		block-size: var(--space-2-5);
 		border-radius: 2px;
 		transform: rotate(45deg);
 		background-color: var(--dot);

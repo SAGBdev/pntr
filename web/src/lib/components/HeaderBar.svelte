@@ -279,7 +279,7 @@
 
 	.cluster-divider {
 		inline-size: 1px;
-		block-size: 1.125rem;
+		block-size: var(--space-4);
 		background-color: var(--border-strong);
 		flex-shrink: 0;
 	}
@@ -287,8 +287,8 @@
 	.icon-btn {
 		display: inline-grid;
 		place-items: center;
-		inline-size: 2rem;
-		block-size: 2rem;
+		inline-size: var(--control-sm);
+		block-size: var(--control-sm);
 		padding: 0;
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
@@ -327,8 +327,8 @@
 	.brand-trigger {
 		display: inline-flex;
 		align-items: center;
-		padding-block: 0.3rem;
-		padding-inline: 0.4rem;
+		padding-block: var(--space-1);
+		padding-inline: var(--space-1-5);
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
 		background: transparent;
