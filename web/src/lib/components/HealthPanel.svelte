@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { DriftReport, EmbedDevice, ParsedPointerOk, PointerFileEntry } from '#lib';
+	import CopyCommandStrip from './CopyCommandStrip.svelte';
 
 	type SemanticState = 'idle' | 'unsupported' | 'warming-up' | 'ready' | 'error';
 
@@ -108,11 +109,13 @@
 				Model <code>{index.header.model.id}</code> is not supported by this reader. Semantic mode is disabled;
 				regex and lexical search remain active.
 			</p>
-			<div class="cmd-strip footer-cmd">
-				<code>{indexCommand}</code>
-				<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
+			<div class="footer-cmd">
+				<CopyCommandStrip
+					command={indexCommand}
+					copied={commandCopied}
+					copyLabel="Copy command"
+					onCopy={onCopyCommand}
+				/>
 			</div>
 		</div>
 	{:else if semanticState === 'error' && semanticError}
@@ -178,22 +181,13 @@
 					aria-label={driftSummaryTitle}
 				>
 					<p class="popover-title mono">{driftSummaryTitle}</p>
-					<div class="cmd-strip">
-						<code>{indexCommand}</code>
-						<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
-							{commandCopied ? 'Copied' : 'Copy'}
-						</button>
-					</div>
-					<button
-						type="button"
-						class="cmd-alt-link"
-						aria-pressed={useLocalClone}
-						onclick={onToggleLocalClone}
-					>
-						{useLocalClone
-							? 'No local clone? Switch to GitHub command'
-							: 'Using a local clone? Switch to ./indexer'}
-					</button>
+					<CopyCommandStrip
+						command={indexCommand}
+						copied={commandCopied}
+						{useLocalClone}
+						onCopy={onCopyCommand}
+						{onToggleLocalClone}
+					/>
 					{#if canReloadFolder}
 						<button
 							type="button"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { LoadedFolder, SavedFolderEntry } from '#lib';
+	import CopyCommandStrip from './CopyCommandStrip.svelte';
 
 	interface Props {
 		state: 'empty' | 'missing-index' | 'schema-mismatch' | 'invalid-index';
@@ -110,22 +111,14 @@
 					Rebuild the index with:
 				{/if}
 			</p>
-			<div class="cmd-strip">
-				<code>{indexCommand}</code>
-				<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
-					{commandCopied ? 'Copied' : 'Copy command'}
-				</button>
-			</div>
-			<button
-				type="button"
-				class="cmd-alt-link"
-				aria-pressed={useLocalClone}
-				onclick={onToggleLocalClone}
-			>
-				{useLocalClone
-					? 'No local clone? Switch to GitHub command'
-					: 'Using a local clone? Switch to ./indexer'}
-			</button>
+			<CopyCommandStrip
+				command={indexCommand}
+				copied={commandCopied}
+				copyLabel="Copy command"
+				{useLocalClone}
+				onCopy={onCopyCommand}
+				{onToggleLocalClone}
+			/>
 		</div>
 	</article>
 

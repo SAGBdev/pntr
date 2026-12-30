@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.6 Extract shared UI primitives & slim `+page.svelte`
-- **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/CopyCommandStrip.svelte`, `web/src/lib/components/EmptyState.svelte`, `web/src/lib/components/HealthPanel.svelte`, `web/src/lib/session.svelte.ts` (or similar)
-- **Scope:** Extract the duplicated copyable `uvx` command strip into `CopyCommandStrip.svelte` and move folder/search state orchestration out of the 875-line `+page.svelte` into a clean Svelte 5 `.svelte.ts` state module.
-- **Done when:** `+page.svelte` is a concise view/event wiring shell, all existing unit and E2E tests pass unchanged, and `pnpm --dir web check && pnpm --dir web lint` are clean.
-
 ### 2.7 WCAG AA contrast, hit targets & keyboard focus audit
 - **Files:** `web/src/app.css`, `web/src/lib/components/SearchBar.svelte`, `web/src/lib/components/SubjectFilter.svelte`, `web/src/lib/components/HealthPanel.svelte`, `web/src/lib/components/ResultRow.svelte`
 - **Scope:** Verify all light and dark `oklch` text/badge/border combinations meet WCAG AA (`4.5:1` text, `3:1` UI controls); bring undersized interactive controls (`clear-btn`, `footer-drawer` triggers, `subject-item`) to at least `28–32px` desktop / `40–44px` touch targets; verify `:focus-visible` ring visibility on every control.

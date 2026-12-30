@@ -5,6 +5,7 @@
 		type LoadedFolder,
 		type ParsedPointer
 	} from '#lib';
+	import CopyCommandStrip from './CopyCommandStrip.svelte';
 
 	type IndexState = 'empty' | 'missing-index' | 'schema-mismatch' | 'invalid-index' | 'loaded';
 
@@ -154,12 +155,7 @@
 
 	<div class="inspector-cmd">
 		<p class="inspector-cmd-label mono">Re-index folder</p>
-		<div class="cmd-strip">
-			<code title={indexCommand}>{indexCommand}</code>
-			<button type="button" class="btn btn-sm" onclick={onCopyCommand}>
-				{commandCopied ? 'Copied' : 'Copy'}
-			</button>
-		</div>
+		<CopyCommandStrip command={indexCommand} copied={commandCopied} onCopy={onCopyCommand} />
 	</div>
 
 	<footer class="inspector-footer mono">

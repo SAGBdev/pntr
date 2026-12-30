@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added pre-paint inline theme initialization in `app.html` with `prefers-color-scheme` fallback and matching CSS media fallback to eliminate light-mode FOUC.
 
 ### Changed
+- Extracted `CopyCommandStrip.svelte` for reused `uvx` command strips and moved folder/search orchestration from `+page.svelte` into `web/src/lib/session.svelte.ts`.
 - Converted `HealthPanel` drift, scanned, and error drawers to native HTML `popover="auto"` / `popovertarget` for light-dismiss, `Escape`, mutual exclusion, and viewport-safe positioning.
 - Swept `web/src/app.css` and component styles to replace ad-hoc spacing, font-size, and control-height values with semantic tokens (`--space-0-5`, `--space-1-5`, `--space-2-5`, `--text-2xs`, `--control-sm`, `--control-md`).
 - Updated brand identity with the stacked `PN`/`TR.` favicon & PNG app icons (`icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png`), design-system-colored `.pntr` header logotype (`--fg` letters, `--accent` dot), and `<head>` description/theme-color/Open Graph metadata.
