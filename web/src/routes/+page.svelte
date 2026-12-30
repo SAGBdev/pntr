@@ -58,7 +58,11 @@
 	const OFFLINE_SEMANTIC_MESSAGE =
 		'Offline — lexical & regex ready; connect once to cache semantic model';
 
-	let theme = $state<'dark' | 'light'>('dark');
+	let theme = $state<'dark' | 'light'>(
+		typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light'
+			? 'light'
+			: 'dark'
+	);
 
 	let folder = $state<LoadedFolder | null>(null);
 	let savedFolder = $state<SavedFolderEntry | null>(null);
@@ -335,14 +339,7 @@
 	}
 
 	onMount(() => {
-		try {
-			const stored = localStorage.getItem(THEME_STORAGE_KEY);
-			if (stored === 'light' || stored === 'dark') {
-				applyTheme(stored);
-			}
-		} catch {
-			// Ignore storage errors.
-		}
+		theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 
 		if ('serviceWorker' in navigator) {
 			navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);

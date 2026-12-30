@@ -121,6 +121,12 @@
 	:root[data-theme='light'] {
 		color-scheme: light;
 	}
+
+	@media (prefers-color-scheme: light) {
+		:root:not([data-theme='dark']) {
+			color-scheme: light;
+		}
+	}
 }
 
 @layer reset {

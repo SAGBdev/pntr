@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.3 Eliminate theme FOUC & support `prefers-color-scheme`
-- **Files:** `web/src/app.html`, `web/src/routes/+page.svelte`, `web/src/app.css`
-- **Scope:** Add a minimal inline `<script>` in `app.html` before first paint that reads `localStorage['pntr-theme']` or falls back to `window.matchMedia('(prefers-color-scheme: light)')` and sets `document.documentElement.dataset.theme`. Sync `theme` state in `+page.svelte` from that initial value.
-- **Done when:** Reloading in light mode produces zero dark-to-light flash, and first-time visitors match their OS theme automatically.
-
 ### 2.4 Design-system token sweep (zero magic values)
 - **Files:** `web/src/app.css`, `web/src/lib/components/*.svelte`
 - **Scope:** Audit all component `<style>` blocks against `web/SPEC.md` Section 3: add missing semantic/primitive tokens (`--space-1-5`, `--space-2-5`, `--text-2xs`, `--control-sm`, `--control-md`) in `app.css` and replace raw one-off `rem`/`px` spacing, font sizes, and control heights across components.

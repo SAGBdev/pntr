@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Added relative-scoped `manifest.webmanifest` and linked it in `+layout.svelte` for installable offline PWA support (including subpath builds).
+- Added pre-paint inline theme initialization in `app.html` with `prefers-color-scheme` fallback and matching CSS media fallback to eliminate light-mode FOUC.
 
 ### Changed
 - Updated brand identity with the stacked `PN`/`TR.` favicon & PNG app icons (`icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png`), design-system-colored `.pntr` header logotype (`--fg` letters, `--accent` dot), and `<head>` description/theme-color/Open Graph metadata.
