@@ -379,82 +379,92 @@ test('WCAG AA contrast, hit targets, and keyboard-only traversal pass in both th
 		);
 
 		const auditContrast = async (themeLabel: string) => {
-			const contrastFailures = await page.evaluate(() => {
-				const canvas = document.createElement('canvas');
-				canvas.width = 1;
-				canvas.height = 1;
-				const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-				const toRgba = (cssColor: string): [number, number, number, number] => {
-					ctx.clearRect(0, 0, 1, 1);
-					ctx.fillStyle = 'rgba(0,0,0,0)';
-					ctx.fillStyle = cssColor;
-					ctx.fillRect(0, 0, 1, 1);
-					const d = ctx.getImageData(0, 0, 1, 1).data;
-					return [d[0], d[1], d[2], d[3] / 255];
-				};
-				const composite = (
-					fg: [number, number, number, number],
-					bg: [number, number, number, number]
-				): [number, number, number, number] => {
-					const a = fg[3];
-					return [
-						fg[0] * a + bg[0] * (1 - a),
-						fg[1] * a + bg[1] * (1 - a),
-						fg[2] * a + bg[2] * (1 - a),
-						1
-					];
-				};
-				const effectiveBg = (el: Element): [number, number, number, number] => {
-					const chain: string[] = [];
-					let cur: Element | null = el;
-					while (cur) {
-						chain.push(getComputedStyle(cur).backgroundColor);
-						cur = cur.parentElement;
-					}
-					let bg: [number, number, number, number] = [0, 0, 0, 1];
-					for (let i = chain.length - 1; i >= 0; i--) {
-						const c = toRgba(chain[i]);
-						if (c[3] > 0) bg = composite(c, bg);
-					}
-					return bg;
-				};
-				const lum = (rgb: [number, number, number, number]) => {
-					const lin = [rgb[0], rgb[1], rgb[2]].map((v) => {
-						const s = v / 255;
-						return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-					});
-					return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
-				};
-				const cr = (c1: [number, number, number, number], c2: [number, number, number, number]) => {
-					const l1 = lum(c1);
-					const l2 = lum(c2);
-					return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-				};
+			await expect
+				.poll(
+					() =>
+						page.evaluate(() => {
+							for (const anim of document.getAnimations()) anim.finish();
+							const canvas = document.createElement('canvas');
+							canvas.width = 1;
+							canvas.height = 1;
+							const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+							const toRgba = (cssColor: string): [number, number, number, number] => {
+								ctx.clearRect(0, 0, 1, 1);
+								ctx.fillStyle = 'rgba(0,0,0,0)';
+								ctx.fillStyle = cssColor;
+								ctx.fillRect(0, 0, 1, 1);
+								const d = ctx.getImageData(0, 0, 1, 1).data;
+								return [d[0], d[1], d[2], d[3] / 255];
+							};
+							const composite = (
+								fg: [number, number, number, number],
+								bg: [number, number, number, number]
+							): [number, number, number, number] => {
+								const a = fg[3];
+								return [
+									fg[0] * a + bg[0] * (1 - a),
+									fg[1] * a + bg[1] * (1 - a),
+									fg[2] * a + bg[2] * (1 - a),
+									1
+								];
+							};
+							const effectiveBg = (el: Element): [number, number, number, number] => {
+								const chain: string[] = [];
+								let cur: Element | null = el;
+								while (cur) {
+									chain.push(getComputedStyle(cur).backgroundColor);
+									cur = cur.parentElement;
+								}
+								let bg: [number, number, number, number] = [0, 0, 0, 1];
+								for (let i = chain.length - 1; i >= 0; i--) {
+									const c = toRgba(chain[i]);
+									if (c[3] > 0) bg = composite(c, bg);
+								}
+								return bg;
+							};
+							const lum = (rgb: [number, number, number, number]) => {
+								const lin = [rgb[0], rgb[1], rgb[2]].map((v) => {
+									const s = v / 255;
+									return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+								});
+								return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+							};
+							const cr = (
+								c1: [number, number, number, number],
+								c2: [number, number, number, number]
+							) => {
+								const l1 = lum(c1);
+								const l2 = lum(c2);
+								return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+							};
 
-				const fails: Array<{ text: string; ratio: number }> = [];
-				for (const el of document.querySelectorAll('*')) {
-					const h = el as HTMLElement;
-					if (h.offsetParent === null && getComputedStyle(h).position !== 'fixed') continue;
-					if (h.classList.contains('sr-only') || h.getAttribute('aria-hidden') === 'true') continue;
-					const hasText = [...h.childNodes].some(
-						(n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0
-					);
-					if (!hasText) continue;
-					const st = getComputedStyle(h);
-					if (parseFloat(st.opacity) < 0.99) continue;
-					const bg = effectiveBg(h);
-					const fg = composite(toRgba(st.color), bg);
-					const ratio = cr(fg, bg);
-					if (ratio < 4.5) {
-						fails.push({
-							text: h.textContent?.trim().slice(0, 32) ?? '',
-							ratio: Number(ratio.toFixed(2))
-						});
-					}
-				}
-				return fails;
-			});
-			expect(contrastFailures, `${themeLabel} contrast failures`).toEqual([]);
+							const fails: Array<{ text: string; ratio: number }> = [];
+							for (const el of document.querySelectorAll('*')) {
+								const h = el as HTMLElement;
+								if (h.offsetParent === null && getComputedStyle(h).position !== 'fixed') continue;
+								if (h.classList.contains('sr-only') || h.getAttribute('aria-hidden') === 'true')
+									continue;
+								const hasText = [...h.childNodes].some(
+									(n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0
+								);
+								if (!hasText) continue;
+								const st = getComputedStyle(h);
+								if (parseFloat(st.opacity) < 0.99) continue;
+								const bg = effectiveBg(h);
+								const fg = composite(toRgba(st.color), bg);
+								const ratio = cr(fg, bg);
+								if (ratio < 4.5) {
+									fails.push({
+										text: h.textContent?.trim().slice(0, 32) ?? '',
+										ratio: Number(ratio.toFixed(2))
+									});
+								}
+							}
+							return fails;
+						}),
+					{ message: `${themeLabel} contrast failures` }
+				)
+				.toEqual([]);
 		};
 
 		// 1. Desktop hit targets (>= 28px) on all visible interactive controls
@@ -477,9 +487,6 @@ test('WCAG AA contrast, hit targets, and keyboard-only traversal pass in both th
 		await auditContrast('dark');
 		await page.getByRole('button', { name: 'Switch to light theme' }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-		await page.evaluate(
-			() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-		);
 		await auditContrast('light');
 
 		// 3. Full keyboard-only traversal without invisible stops or focus traps
@@ -568,5 +575,205 @@ test('coarse-pointer touch targets meet >= 40px on mobile', async ({ page, conte
 		expect(await getUndersized(), 'loaded coarse-pointer undersized controls').toEqual([]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('subject rail shows tabular PDF counts, truncates long names, and auto-hides for flat folders', async ({
+	page,
+	context
+}) => {
+	await context.route('https://huggingface.co/**', (route) => route.abort());
+
+	const longSubject = 'Analisis-Matematico-Superior-Y-Ecuaciones-Diferenciales-2026';
+	const multiRoot = mkdtempSync(join(tmpdir(), 'pntr-subj-multi-'));
+	const flatRoot = mkdtempSync(join(tmpdir(), 'pntr-subj-flat-'));
+	try {
+		// 1. Multi-subject folder with a very long subject name
+		const multiFolder = join(multiRoot, 'multi-notes');
+		mkdirSync(join(multiFolder, 'Fisica'), { recursive: true });
+		mkdirSync(join(multiFolder, longSubject), { recursive: true });
+		const pdfA = makeMinimalPdf('Gauss');
+		const pdfB = makeMinimalPdf('Calculus 1');
+		const pdfC = makeMinimalPdf('Calculus 2');
+		writeFileSync(join(multiFolder, 'Fisica', 'unidad-1.pdf'), pdfA);
+		writeFileSync(join(multiFolder, longSubject, 'guia-1.pdf'), pdfB);
+		writeFileSync(join(multiFolder, longSubject, 'guia-2.pdf'), pdfC);
+
+		const multiPayload: PointerPayload = {
+			files: [
+				{
+					path: 'Fisica/unidad-1.pdf',
+					size: pdfA.byteLength,
+					fast_hash: sha256Hex(pdfA),
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				},
+				{
+					path: `${longSubject}/guia-1.pdf`,
+					size: pdfB.byteLength,
+					fast_hash: sha256Hex(pdfB),
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				},
+				{
+					path: `${longSubject}/guia-2.pdf`,
+					size: pdfC.byteLength,
+					fast_hash: sha256Hex(pdfC),
+					page_count: 1,
+					scanned_pages: [],
+					status: 'ok'
+				}
+			],
+			pages: [
+				[0, 1, 'Ley de Gauss'],
+				[1, 1, 'Series de Fourier'],
+				[2, 1, 'Transformada de Laplace']
+			],
+			chunks: [
+				[0, 0, 12],
+				[1, 0, 17],
+				[2, 0, 23]
+			]
+		};
+		const multiBuf = await buildPointerBuffer({
+			header: {
+				schema_version: 1,
+				indexer_version: '0.3.0',
+				generated_at: '2026-12-25T12:00:00Z',
+				model: {
+					provider: 'onnx-local',
+					id: 'multilingual-e5-small',
+					dtype: 'q8',
+					dims: 384,
+					pooling: 'mean',
+					normalize: true
+				},
+				stats: { file_count: 3, scanned_file_count: 0, page_count: 3, chunk_count: 3 },
+				quantization: { scheme: 'per-vector-symmetric-int8', scales_dtype: 'float32' }
+			},
+			payload: multiPayload,
+			includeVectors: false
+		});
+		writeFileSync(join(multiFolder, '.pntr'), new Uint8Array(multiBuf));
+
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await page.goto('/');
+		await page.locator('#folder-input').setInputFiles(multiFolder);
+		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+		await expect(page.locator('main')).toHaveAttribute('data-has-subjects', 'true');
+
+		const allBtn = page.getByRole('button', { name: 'All', exact: true });
+		await expect(allBtn.locator('.subject-count')).toHaveText('3');
+		await expect(allBtn).toHaveAttribute('title', 'All subjects (3 PDFs)');
+
+		const fisicaBtn = page.getByRole('button', { name: 'Fisica', exact: true });
+		await expect(fisicaBtn.locator('.subject-count')).toHaveText('1');
+		await expect(fisicaBtn).toHaveAttribute('title', 'Fisica (1 PDF)');
+
+		const longBtn = page.getByRole('button', { name: longSubject, exact: true });
+		await expect(longBtn.locator('.subject-count')).toHaveText('2');
+		await expect(longBtn).toHaveAttribute('title', `${longSubject} (2 PDFs)`);
+
+		// Count renders in tabular monospace and long label truncates without horizontal page overflow
+		const railMetrics = await longBtn.evaluate((btn) => {
+			const label = btn.querySelector('.subject-label') as HTMLElement;
+			const count = btn.querySelector('.subject-count') as HTMLElement;
+			return {
+				tabular: getComputedStyle(count).fontVariantNumeric,
+				truncated: label.scrollWidth > label.clientWidth,
+				overflowX: document.documentElement.scrollWidth > window.innerWidth
+			};
+		});
+		expect(railMetrics.tabular).toContain('tabular-nums');
+		expect(railMetrics.truncated).toBe(true);
+		expect(railMetrics.overflowX).toBe(false);
+
+		// Split-screen (800x720) and mobile (390x844) keep zero horizontal overflow
+		for (const vp of [
+			{ width: 800, height: 720 },
+			{ width: 390, height: 844 }
+		]) {
+			await page.setViewportSize(vp);
+			const hasOverflow = await page.evaluate(
+				() => document.documentElement.scrollWidth > window.innerWidth
+			);
+			expect(hasOverflow, `overflow at ${vp.width}x${vp.height}`).toBe(false);
+		}
+
+		// 2. Flat folder (only root-level PDFs -> subjects === ['(root)']) hides subject rail
+		const flatFolder = join(flatRoot, 'flat-notes');
+		mkdirSync(flatFolder, { recursive: true });
+		writeFileSync(join(flatFolder, 'apuntes.pdf'), pdfA);
+		writeFileSync(join(flatFolder, 'ejercicios.pdf'), pdfB);
+		const flatBuf = await buildPointerBuffer({
+			header: {
+				schema_version: 1,
+				indexer_version: '0.3.0',
+				generated_at: '2026-12-25T12:00:00Z',
+				model: {
+					provider: 'onnx-local',
+					id: 'multilingual-e5-small',
+					dtype: 'q8',
+					dims: 384,
+					pooling: 'mean',
+					normalize: true
+				},
+				stats: { file_count: 2, scanned_file_count: 0, page_count: 2, chunk_count: 2 },
+				quantization: { scheme: 'per-vector-symmetric-int8', scales_dtype: 'float32' }
+			},
+			payload: {
+				files: [
+					{
+						path: 'apuntes.pdf',
+						size: pdfA.byteLength,
+						fast_hash: sha256Hex(pdfA),
+						page_count: 1,
+						scanned_pages: [],
+						status: 'ok'
+					},
+					{
+						path: 'ejercicios.pdf',
+						size: pdfB.byteLength,
+						fast_hash: sha256Hex(pdfB),
+						page_count: 1,
+						scanned_pages: [],
+						status: 'ok'
+					}
+				],
+				pages: [
+					[0, 1, 'Ley de Gauss'],
+					[1, 1, 'Series de Fourier']
+				],
+				chunks: [
+					[0, 0, 12],
+					[1, 0, 17]
+				]
+			},
+			includeVectors: false
+		});
+		writeFileSync(join(flatFolder, '.pntr'), new Uint8Array(flatBuf));
+
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await page.locator('#folder-input').setInputFiles(flatFolder);
+		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+		await expect(page.locator('main')).toHaveAttribute('data-has-subjects', 'false');
+		await expect(page.locator('fieldset[aria-label="Subject filter"]')).toHaveCount(0);
+
+		// Search + Results span the full width of <main>
+		const fullWidth = await page.evaluate(() => {
+			const mainW = document.querySelector('main')!.getBoundingClientRect().width;
+			const searchW = document.querySelector('.area-search')!.getBoundingClientRect().width;
+			const resultsW = document.querySelector('.area-results')!.getBoundingClientRect().width;
+			return {
+				searchFull: Math.abs(mainW - searchW) < 2,
+				resultsFull: Math.abs(mainW - resultsW) < 2
+			};
+		});
+		expect(fullWidth).toEqual({ searchFull: true, resultsFull: true });
+	} finally {
+		rmSync(multiRoot, { recursive: true, force: true });
+		rmSync(flatRoot, { recursive: true, force: true });
 	}
 });

@@ -438,6 +438,7 @@
 	/* --- App Shell Grid (Single-Viewport Full + Split-Screen, Natural Flow Mobile) --- */
 	.app-shell {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr) auto;
 		gap: var(--space-3);
 		max-inline-size: 92rem;

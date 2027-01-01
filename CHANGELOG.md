@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Displayed tabular monospace per-subject PDF counts with ellipsis truncation and full-name tooltips in `SubjectFilter`, and auto-hid the subject rail for flat root-only folders so Search + Results take full width.
 - Added relative-scoped `manifest.webmanifest` and linked it in `+layout.svelte` for installable offline PWA support (including subpath builds).
 - Added pre-paint inline theme initialization in `app.html` with `prefers-color-scheme` fallback and matching CSS media fallback to eliminate light-mode FOUC.
 

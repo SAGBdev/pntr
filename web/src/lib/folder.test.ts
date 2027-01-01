@@ -4,13 +4,15 @@ import {
 	compileIgnorePatterns,
 	computeFastHash,
 	detectDrift,
+	extractSubjectCounts,
 	extractSubjects,
 	isHiddenOrIgnored,
 	isPathExcluded,
 	loadFromDirectoryHandle,
 	loadFromFileList,
 	normalizePosixPath,
-	parseIgnoreText
+	parseIgnoreText,
+	shouldShowSubjectRail
 } from './folder';
 import type { PointerPayload } from './pointer';
 
@@ -173,6 +175,37 @@ describe('detectDrift & extractSubjects', () => {
 		});
 
 		expect(extractSubjects(payload.files)).toEqual(['Algebra', 'Fisica', 'Historia']);
+		expect(extractSubjectCounts(payload.files)).toEqual([
+			{ name: 'Algebra', count: 1 },
+			{ name: 'Fisica', count: 2 },
+			{ name: 'Historia', count: 1 }
+		]);
+	});
+
+	it('counts root-level PDFs and auto-hides the subject rail for flat folders', () => {
+		const rootFiles: PointerPayload['files'] = [
+			{
+				path: 'intro.pdf',
+				size: 10,
+				fast_hash: 'aa',
+				page_count: 1,
+				scanned_pages: [],
+				status: 'ok'
+			},
+			{
+				path: 'notes.pdf',
+				size: 20,
+				fast_hash: 'bb',
+				page_count: 2,
+				scanned_pages: [],
+				status: 'ok'
+			}
+		];
+		expect(extractSubjectCounts(rootFiles)).toEqual([{ name: '(root)', count: 2 }]);
+		expect(shouldShowSubjectRail(extractSubjects(rootFiles))).toBe(false);
+		expect(shouldShowSubjectRail([])).toBe(false);
+		expect(shouldShowSubjectRail(['(root)', 'Fisica'])).toBe(true);
+		expect(shouldShowSubjectRail(['Fisica'])).toBe(true);
 	});
 
 	it('reports zero drift between NFD folder files and NFC pointer entries', async () => {

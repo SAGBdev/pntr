@@ -54,7 +54,7 @@
 	<main
 		class="app-main"
 		data-state={session.appState}
-		data-has-subjects={session.subjects.length > 0 ? 'true' : 'false'}
+		data-has-subjects={session.showSubjectRail ? 'true' : 'false'}
 		data-model-mismatch={session.modelMismatch ? 'true' : undefined}
 	>
 		{#if session.appState !== 'loaded'}
@@ -76,9 +76,10 @@
 				onToggleLocalClone={() => session.toggleLocalClone()}
 			/>
 		{:else if session.loadedIndex && session.folder}
-			{#if session.subjects.length > 0}
+			{#if session.showSubjectRail}
 				<SubjectFilter
-					subjects={session.subjects}
+					subjects={session.subjectCounts}
+					totalCount={session.totalFileCount}
 					selectedSubject={session.selectedSubject}
 					onSelectSubject={(subject: string | null) => session.setSubject(subject)}
 				/>

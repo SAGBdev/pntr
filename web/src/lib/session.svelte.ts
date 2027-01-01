@@ -6,6 +6,7 @@ import {
 	detectDrift,
 	detectSearchMode,
 	EmbedClient,
+	extractSubjectCounts,
 	extractSubjects,
 	getSubject,
 	loadFromDirectoryHandle,
@@ -16,6 +17,7 @@ import {
 	saveLastFolderHandle,
 	searchRegex,
 	searchVectors,
+	shouldShowSubjectRail,
 	verifyReadPermission,
 	type DriftReport,
 	type EmbedDevice,
@@ -193,7 +195,15 @@ export class PntrSession {
 		return 'loaded';
 	});
 
-	subjects = $derived(this.loadedIndex ? extractSubjects(this.loadedIndex.payload.files) : []);
+	subjectCounts = $derived(
+		this.loadedIndex ? extractSubjectCounts(this.loadedIndex.payload.files) : []
+	);
+
+	subjects = $derived(this.subjectCounts.map((entry) => entry.name));
+
+	totalFileCount = $derived(this.loadedIndex ? this.loadedIndex.payload.files.length : 0);
+
+	showSubjectRail = $derived(shouldShowSubjectRail(this.subjects));
 
 	scopedPageCount = $derived.by(() => {
 		if (!this.loadedIndex) return 0;
@@ -531,7 +541,11 @@ export class PntrSession {
 		if (preserveSearch) {
 			const nextSubjects = extractSubjects(parsed.payload.files);
 			this.selectedSubject =
-				prevSubject !== null && nextSubjects.includes(prevSubject) ? prevSubject : null;
+				shouldShowSubjectRail(nextSubjects) &&
+				prevSubject !== null &&
+				nextSubjects.includes(prevSubject)
+					? prevSubject
+					: null;
 		}
 
 		this.#bm25Index = new Bm25Index(parsed.payload);

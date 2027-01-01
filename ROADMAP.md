@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.8 Subject rail counts & auto-hide for flat folders
-- **Files:** `web/src/lib/components/SubjectFilter.svelte`, `web/src/routes/+page.svelte`, `web/src/app.css`
-- **Scope:** Display per-subject PDF counts beside each subject item, truncate long subject names cleanly with tooltips, and hide the subject rail cleanly when a folder only contains root-level PDFs (`subjects` is only `['(root)']`).
-- **Done when:** Subject counts render in tabular monospace, flat folders give full width to Search + Results, and split-screen/mobile layouts remain intact.
-
 ### 2.9 Folder loading indicator & drag-and-drop onto `EmptyState`
 - **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/EmptyState.svelte`, `web/src/lib/folder.ts`
 - **Scope:** Add an `isLoadingFolder` visual indicator while walking directories, parsing `.pntr`, and building BM25; allow dropping a folder directly onto `EmptyState` (using `getAsFileSystemHandle()` on Chromium with `webkitGetAsEntry()` fallback where supported).

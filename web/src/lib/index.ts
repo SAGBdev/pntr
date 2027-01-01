@@ -33,17 +33,20 @@ export {
 	computeFastHash,
 	createBlobUrlManager,
 	detectDrift,
+	extractSubjectCounts,
 	extractSubjects,
 	isHiddenOrIgnored,
 	loadFromDirectoryHandle,
 	loadFromFileList,
 	normalizePosixPath,
+	shouldShowSubjectRail,
 	type BlobUrlManager,
 	type DetectDriftOptions,
 	type DriftReport,
 	type FolderPdf,
 	type LoadedFolder,
-	type PdfOpenOptions
+	type PdfOpenOptions,
+	type SubjectCount
 } from './folder';
 
 export {

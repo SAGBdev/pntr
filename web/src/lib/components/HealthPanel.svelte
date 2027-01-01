@@ -305,17 +305,21 @@
 <style>
 	.status-footer {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-2);
 		position: relative;
 		z-index: var(--z-sticky);
+		min-inline-size: 0;
 	}
 
 	.footer-mismatch {
 		font-size: var(--text-base);
+		min-inline-size: 0;
 	}
 
 	.footer-cmd {
-		flex-shrink: 0;
+		min-inline-size: 0;
+		max-inline-size: 100%;
 	}
 
 	.footer-bar {

@@ -1,11 +1,18 @@
 <script lang="ts">
+	import type { SubjectCount } from '#lib';
+
 	interface Props {
-		subjects: string[];
+		subjects: SubjectCount[];
+		totalCount: number;
 		selectedSubject: string | null;
 		onSelectSubject: (subject: string | null) => void;
 	}
 
-	let { subjects, selectedSubject, onSelectSubject }: Props = $props();
+	let { subjects, totalCount, selectedSubject, onSelectSubject }: Props = $props();
+
+	function formatPdfCount(count: number): string {
+		return `${count} ${count === 1 ? 'PDF' : 'PDFs'}`;
+	}
 </script>
 
 <fieldset class="bento-card subjects-panel area-subjects" aria-label="Subject filter">
@@ -15,20 +22,22 @@
 			type="button"
 			class="subject-item mono"
 			aria-pressed={selectedSubject === null}
-			title="All subjects"
+			title={`All subjects (${formatPdfCount(totalCount)})`}
 			onclick={() => onSelectSubject(null)}
 		>
-			All
+			<span class="subject-label">All</span>
+			<span class="subject-count tabular" aria-hidden="true">{totalCount}</span>
 		</button>
-		{#each subjects as subject (subject)}
+		{#each subjects as subject (subject.name)}
 			<button
 				type="button"
 				class="subject-item mono"
-				aria-pressed={selectedSubject === subject}
-				title={subject}
-				onclick={() => onSelectSubject(subject)}
+				aria-pressed={selectedSubject === subject.name}
+				title={`${subject.name} (${formatPdfCount(subject.count)})`}
+				onclick={() => onSelectSubject(subject.name)}
 			>
-				{subject}
+				<span class="subject-label">{subject.name}</span>
+				<span class="subject-count tabular" aria-hidden="true">{subject.count}</span>
 			</button>
 		{/each}
 	</div>
@@ -72,8 +81,13 @@
 	}
 
 	.subject-item {
+		display: inline-flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
 		flex-shrink: 0;
 		min-inline-size: var(--control-sm);
+		max-inline-size: 16rem;
 		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2-5);
@@ -90,8 +104,27 @@
 			color var(--dur-fast) var(--ease-snappy);
 	}
 
+	.subject-label {
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.subject-count {
+		flex-shrink: 0;
+		font-size: var(--text-2xs);
+		font-weight: 600;
+		line-height: 1;
+		color: var(--fg-muted);
+	}
+
 	.subject-item:hover:not([aria-pressed='true']) {
 		background-color: color-mix(in oklab, var(--surface-control) 75%, transparent);
+		color: var(--fg);
+	}
+
+	.subject-item:hover:not([aria-pressed='true']) .subject-count {
 		color: var(--fg);
 	}
 
@@ -99,6 +132,10 @@
 		background-color: var(--accent);
 		color: var(--fg-on-accent);
 		font-weight: 700;
+	}
+
+	.subject-item[aria-pressed='true'] .subject-count {
+		color: var(--fg-on-accent);
 	}
 
 	/* Full laptop/desktop (1024px+): airy top-left primary control rail */
@@ -129,13 +166,13 @@
 		}
 
 		.subject-item {
+			display: flex;
 			inline-size: 100%;
+			max-inline-size: none;
 			min-block-size: var(--control-md);
 			padding-block: var(--space-1-5);
 			padding-inline: var(--space-2-5);
 			border-radius: var(--radius-sm);
-			overflow: hidden;
-			text-overflow: ellipsis;
 		}
 	}
 </style>

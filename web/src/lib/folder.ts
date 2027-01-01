@@ -375,12 +375,30 @@ export async function detectDrift(
 	return { added, modified, deleted };
 }
 
-export function extractSubjects(files: PointerFileEntry[]): string[] {
-	const subjects = new Set<string>();
+export interface SubjectCount {
+	name: string;
+	count: number;
+}
+
+export function extractSubjectCounts(files: PointerFileEntry[]): SubjectCount[] {
+	const counts = new Map<string, number>();
 	for (const file of files) {
-		subjects.add(getSubject(normalizePosixPath(file.path)));
+		const subject = getSubject(normalizePosixPath(file.path));
+		counts.set(subject, (counts.get(subject) ?? 0) + 1);
 	}
-	return Array.from(subjects).sort(comparePaths);
+	return Array.from(counts.entries())
+		.sort(([a], [b]) => comparePaths(a, b))
+		.map(([name, count]) => ({ name, count }));
+}
+
+export function extractSubjects(files: PointerFileEntry[]): string[] {
+	return extractSubjectCounts(files).map((entry) => entry.name);
+}
+
+export function shouldShowSubjectRail(subjects: readonly string[]): boolean {
+	if (subjects.length === 0) return false;
+	if (subjects.length === 1 && subjects[0] === '(root)') return false;
+	return true;
 }
 
 export function buildPdfFragment(pageNum: number, options?: PdfOpenOptions): string {
