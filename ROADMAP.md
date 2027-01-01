@@ -6,14 +6,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 ---
 
-## Milestone `v0.4.0` — Branding, PWA & Design System
-
-Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
-
-_All tasks completed — ready to cut release._
-
----
-
 ## Milestone `v0.5.0` — Search Quality & Daily Ergonomics
 
 Make daily studying noticeably faster without adding bloat or violating non-goals.

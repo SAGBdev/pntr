@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 - Added phased folder loading indicator (`Scanning folder…` → `Reading .pntr…` → `Building search index…`, reusing the header `warming` dot when switching folders) and single-folder drag-and-drop onto `EmptyState` via `getAsFileSystemHandle()` with `webkitGetAsEntry()` fallback.
 - Displayed tabular monospace per-subject PDF counts with ellipsis truncation and full-name tooltips in `SubjectFilter`, and auto-hid the subject rail for flat root-only folders so Search + Results take full width.
