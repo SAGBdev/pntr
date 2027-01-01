@@ -106,13 +106,13 @@
 	}
 
 	.result-row:hover {
-		background-color: color-mix(in oklch, var(--surface-control) 58%, transparent);
-		border-inline-start-color: color-mix(in oklch, var(--row-accent) 70%, transparent);
+		background-color: color-mix(in oklab, var(--surface-control) 58%, transparent);
+		border-inline-start-color: color-mix(in oklab, var(--row-accent) 70%, transparent);
 	}
 
 	/* Unmistakable keyboard-active row state so ↑↓ navigation never loses place */
 	.result-row[data-active='true'] {
-		background-color: color-mix(in oklch, var(--accent) 15%, var(--surface));
+		background-color: color-mix(in oklab, var(--accent) 14%, var(--surface));
 		border-inline-start-color: var(--accent);
 		box-shadow: inset 0 0 0 1px var(--accent-border);
 	}
@@ -144,8 +144,8 @@
 		padding-inline: var(--space-2);
 		border-radius: var(--radius-xs);
 		color: var(--row-accent);
-		background-color: color-mix(in oklch, var(--row-accent) 15%, transparent);
-		border: 1px solid color-mix(in oklch, var(--row-accent) 32%, transparent);
+		background-color: color-mix(in oklab, var(--row-accent) 14%, var(--surface));
+		border: 1px solid color-mix(in oklab, var(--row-accent) 55%, var(--surface));
 		white-space: nowrap;
 	}
 
@@ -183,7 +183,7 @@
 		block-size: 1.125rem;
 		font-size: var(--text-2xs);
 		color: var(--fg-on-accent);
-		border-color: color-mix(in oklch, var(--fg-on-accent) 45%, transparent);
+		border-color: color-mix(in oklab, var(--fg-on-accent) 45%, transparent);
 	}
 
 	.keycap-subtle {
@@ -195,7 +195,7 @@
 	.result-snippet {
 		font-size: var(--text-md);
 		line-height: 1.5;
-		color: color-mix(in oklch, var(--fg) 88%, var(--fg-muted));
+		color: color-mix(in oklab, var(--fg) 88%, var(--fg-muted));
 		max-inline-size: 76ch;
 		overflow-wrap: anywhere;
 	}

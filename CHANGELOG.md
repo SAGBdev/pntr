@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Added pre-paint inline theme initialization in `app.html` with `prefers-color-scheme` fallback and matching CSS media fallback to eliminate light-mode FOUC.
 
 ### Changed
+- Tuned light/dark `oklch` palette, opaque badge tints, and UI borders to meet WCAG AA contrast (`4.5:1` text / `3:1` controls), raised interactive hit targets to `30–34px` desktop / `40–44px` coarse-pointer touch, and fixed keyboard traversal (`#folder-input` ghost tab stop, `:focus-visible` clipping, and `Enter` on focused buttons).
 - Extracted `CopyCommandStrip.svelte` for reused `uvx` command strips and moved folder/search orchestration from `+page.svelte` into `web/src/lib/session.svelte.ts`.
 - Converted `HealthPanel` drift, scanned, and error drawers to native HTML `popover="auto"` / `popovertarget` for light-dismiss, `Escape`, mutual exclusion, and viewport-safe positioning.
 - Swept `web/src/app.css` and component styles to replace ad-hoc spacing, font-size, and control-height values with semantic tokens (`--space-0-5`, `--space-1-5`, `--space-2-5`, `--text-2xs`, `--control-sm`, `--control-md`).

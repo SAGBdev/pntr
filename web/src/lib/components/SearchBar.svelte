@@ -142,11 +142,11 @@
 		min-block-size: 3rem;
 		border-radius: var(--radius-md);
 		background-color: var(--surface-control);
-		border: 1px solid transparent;
+		border: 1px solid var(--border-strong);
 		transition: border-color var(--dur-fast) var(--ease-snappy);
 	}
 
-	.input-row:focus-within {
+	.input-row:has(.search-input:focus) {
 		outline: 2px solid var(--focus-ring);
 		outline-offset: 2px;
 	}
@@ -158,6 +158,7 @@
 	.search-input {
 		flex: 1 1 auto;
 		min-inline-size: 0;
+		min-block-size: var(--control-md);
 		border: 0;
 		background: transparent;
 		font-size: var(--text-md);
@@ -180,9 +181,10 @@
 	.clear-btn {
 		display: inline-grid;
 		place-items: center;
-		inline-size: var(--control-sm);
-		block-size: var(--control-sm);
-		border: 0;
+		min-inline-size: var(--control-sm);
+		min-block-size: var(--control-sm);
+		padding: 0;
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-pill);
 		background-color: var(--surface);
 		color: var(--fg-muted);
@@ -242,6 +244,7 @@
 		display: inline-flex;
 		align-items: center;
 		padding: var(--space-0-5);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
 		background-color: var(--surface-control);
 		gap: var(--space-0-5);
@@ -251,7 +254,7 @@
 		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-3);
-		border: 0;
+		border: 1px solid transparent;
 		border-radius: calc(var(--radius-md) - var(--space-0-5));
 		background-color: transparent;
 		color: var(--fg-muted);
@@ -259,7 +262,13 @@
 		font-weight: 600;
 		transition:
 			background-color var(--dur-fast) var(--ease-snappy),
+			border-color var(--dur-fast) var(--ease-snappy),
 			color var(--dur-fast) var(--ease-snappy);
+	}
+
+	.seg-btn:focus-visible {
+		position: relative;
+		z-index: 1;
 	}
 
 	.seg-btn:hover:not(:disabled):not([aria-pressed='true']) {
@@ -269,11 +278,11 @@
 	.seg-btn[aria-pressed='true'] {
 		background-color: light-dark(
 			var(--surface),
-			color-mix(in oklch, var(--accent) 24%, var(--surface-control))
+			color-mix(in oklab, var(--accent) 24%, var(--surface-control))
 		);
+		border-color: var(--accent-border);
 		color: var(--fg);
 		font-weight: 700;
-		box-shadow: inset 0 0 0 1px var(--accent-border);
 	}
 
 	.mode-hint {

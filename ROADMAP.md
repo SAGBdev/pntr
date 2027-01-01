@@ -10,11 +10,6 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.7 WCAG AA contrast, hit targets & keyboard focus audit
-- **Files:** `web/src/app.css`, `web/src/lib/components/SearchBar.svelte`, `web/src/lib/components/SubjectFilter.svelte`, `web/src/lib/components/HealthPanel.svelte`, `web/src/lib/components/ResultRow.svelte`
-- **Scope:** Verify all light and dark `oklch` text/badge/border combinations meet WCAG AA (`4.5:1` text, `3:1` UI controls); bring undersized interactive controls (`clear-btn`, `footer-drawer` triggers, `subject-item`) to at least `28–32px` desktop / `40–44px` touch targets; verify `:focus-visible` ring visibility on every control.
-- **Done when:** All color pairs pass AA contrast in both themes and full keyboard-only traversal works without focus traps.
-
 ### 2.8 Subject rail counts & auto-hide for flat folders
 - **Files:** `web/src/lib/components/SubjectFilter.svelte`, `web/src/routes/+page.svelte`, `web/src/app.css`
 - **Scope:** Display per-subject PDF counts beside each subject item, truncate long subject names cleanly with tooltips, and hide the subject rail cleanly when a folder only contains root-level PDFs (`subjects` is only `['(root)']`).

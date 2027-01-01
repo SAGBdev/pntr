@@ -451,32 +451,32 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		min-block-size: 1.5rem;
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
+		min-block-size: var(--control-sm);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2-5);
 		border-radius: var(--radius-pill);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		line-height: 1.25;
 		white-space: nowrap;
 		color: var(--status-warn);
-		background-color: color-mix(in oklch, var(--status-warn) 15%, transparent);
-		border: 1px solid color-mix(in oklch, var(--status-warn) 35%, transparent);
+		background-color: color-mix(in oklab, var(--status-warn) 14%, var(--surface));
+		border: 1px solid color-mix(in oklab, var(--status-warn) 68%, var(--surface));
 		transition: background-color var(--dur-fast) var(--ease-snappy);
 	}
 
 	.drawer-trigger:hover {
-		background-color: color-mix(in oklch, var(--status-warn) 24%, transparent);
+		background-color: color-mix(in oklab, var(--status-warn) 22%, var(--surface));
 	}
 
 	.drawer-trigger[data-tone='error'] {
 		color: var(--status-error);
-		background-color: color-mix(in oklch, var(--status-error) 15%, transparent);
-		border-color: color-mix(in oklch, var(--status-error) 35%, transparent);
+		background-color: color-mix(in oklab, var(--status-error) 14%, var(--surface));
+		border-color: color-mix(in oklab, var(--status-error) 68%, var(--surface));
 	}
 
 	.drawer-trigger[data-tone='error']:hover {
-		background-color: color-mix(in oklch, var(--status-error) 24%, transparent);
+		background-color: color-mix(in oklab, var(--status-error) 22%, var(--surface));
 	}
 
 	.drawer-popover {

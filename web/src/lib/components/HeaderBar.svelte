@@ -287,8 +287,8 @@
 	.icon-btn {
 		display: inline-grid;
 		place-items: center;
-		inline-size: var(--control-sm);
-		block-size: var(--control-sm);
+		min-inline-size: var(--control-sm);
+		min-block-size: var(--control-sm);
 		padding: 0;
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
@@ -302,7 +302,7 @@
 
 	.icon-btn:hover {
 		background-color: var(--surface);
-		border-color: var(--border);
+		border-color: var(--border-strong);
 		color: var(--fg);
 	}
 
@@ -327,6 +327,7 @@
 	.brand-trigger {
 		display: inline-flex;
 		align-items: center;
+		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-1-5);
 		border: 1px solid transparent;
@@ -341,7 +342,7 @@
 
 	.brand-trigger:hover {
 		background-color: var(--surface);
-		border-color: var(--border);
+		border-color: var(--border-strong);
 	}
 
 	.brand-trigger[aria-expanded='true'] {

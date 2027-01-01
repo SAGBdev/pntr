@@ -124,6 +124,8 @@
 		bind:this={fileInputEl}
 		type="file"
 		multiple
+		tabindex={supportsDirectoryPicker ? -1 : undefined}
+		aria-hidden={supportsDirectoryPicker ? 'true' : undefined}
 		aria-label="Choose folder"
 		onchange={onFileInputChange}
 		{...webkitDirAttrs}
@@ -146,7 +148,7 @@
 		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2-5);
-		border: 1px solid var(--border);
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-sm);
 		background-color: var(--surface);
 		color: var(--fg);

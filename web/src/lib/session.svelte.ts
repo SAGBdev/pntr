@@ -857,6 +857,8 @@ export class PntrSession {
 		if (event.metaKey || event.ctrlKey || event.altKey) return;
 
 		const target = event.target as HTMLElement | null;
+		if (target?.closest('[popover]:popover-open, [role="dialog"]')) return;
+
 		const tag = target?.tagName.toLowerCase();
 		const isSearchInput = target === this.searchInputEl;
 		const isFormControl =
@@ -864,6 +866,11 @@ export class PntrSession {
 			tag === 'textarea' ||
 			tag === 'select' ||
 			Boolean(target?.isContentEditable);
+		const isInteractiveTarget =
+			isFormControl ||
+			Boolean(
+				target?.closest('button, a[href], summary, label[for], [role="button"], [role="link"]')
+			);
 
 		if (event.key === '/' && !isFormControl) {
 			if (this.searchInputEl) {
@@ -907,7 +914,7 @@ export class PntrSession {
 
 		if (
 			event.key === 'Enter' &&
-			!isFormControl &&
+			!isInteractiveTarget &&
 			this.activeHitIndex >= 0 &&
 			this.activeHitIndex < this.hits.length
 		) {

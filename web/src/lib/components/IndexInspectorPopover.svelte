@@ -219,24 +219,24 @@
 
 	.inspector-status[data-tone='ok'] {
 		color: var(--status-ok);
-		background-color: color-mix(in oklch, var(--status-ok) 14%, var(--surface));
+		background-color: color-mix(in oklab, var(--status-ok) 14%, var(--surface));
 	}
 
 	.inspector-status[data-tone='warn'] {
 		color: var(--status-warn);
-		background-color: color-mix(in oklch, var(--status-warn) 14%, var(--surface));
+		background-color: color-mix(in oklab, var(--status-warn) 14%, var(--surface));
 	}
 
 	.inspector-status[data-tone='error'] {
 		color: var(--status-error);
-		background-color: color-mix(in oklch, var(--status-error) 14%, var(--surface));
+		background-color: color-mix(in oklab, var(--status-error) 14%, var(--surface));
 	}
 
 	.inspector-close {
 		display: inline-grid;
 		place-items: center;
-		inline-size: var(--control-sm);
-		block-size: var(--control-sm);
+		min-inline-size: var(--control-sm);
+		min-block-size: var(--control-sm);
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius-sm);
@@ -311,6 +311,9 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+		min-block-size: var(--control-sm);
+		padding-inline: var(--space-1);
+		border-radius: var(--radius-xs);
 		color: var(--fg-muted);
 		text-decoration: none;
 		transition: color var(--dur-fast) var(--ease-snappy);

@@ -15,26 +15,26 @@
 		--p-slate-200: oklch(0.93 0.009 82);
 
 		--p-ink-light: oklch(0.18 0.012 290);
-		--p-ink-light-muted: oklch(0.44 0.012 290);
+		--p-ink-light-muted: oklch(0.43 0.012 290);
 		--p-ink-dark: oklch(0.95 0.006 300);
-		--p-ink-dark-muted: oklch(0.72 0.012 300);
+		--p-ink-dark-muted: oklch(0.76 0.012 300);
 
-		--p-amber-dark: oklch(0.74 0.115 79);
-		--p-amber-dark-strong: oklch(0.6 0.14 66);
-		--p-amber-light: oklch(0.52 0.135 66);
-		--p-amber-light-strong: oklch(0.45 0.135 64);
+		--p-amber-dark: oklch(0.8 0.115 79);
+		--p-amber-dark-strong: oklch(0.68 0.125 68);
+		--p-amber-light: oklch(0.46 0.095 66);
+		--p-amber-light-strong: oklch(0.4 0.085 64);
 
-		--p-emerald-dark: oklch(0.76 0.14 152);
-		--p-emerald-light: oklch(0.44 0.13 152);
+		--p-emerald-dark: oklch(0.81 0.13 152);
+		--p-emerald-light: oklch(0.42 0.105 152);
 
-		--p-cobalt-dark: oklch(0.76 0.13 248);
-		--p-cobalt-light: oklch(0.46 0.15 255);
+		--p-cobalt-dark: oklch(0.81 0.095 248);
+		--p-cobalt-light: oklch(0.43 0.14 255);
 
-		--p-violet-dark: oklch(0.77 0.14 305);
-		--p-violet-light: oklch(0.47 0.16 305);
+		--p-violet-dark: oklch(0.82 0.105 305);
+		--p-violet-light: oklch(0.43 0.15 305);
 
-		--p-red-dark: oklch(0.73 0.16 25);
-		--p-red-light: oklch(0.5 0.18 25);
+		--p-red-dark: oklch(0.79 0.11 25);
+		--p-red-light: oklch(0.45 0.16 25);
 
 		/* --- Primitive Typography, Space, Radii & Layers --- */
 		--font-mono:
@@ -79,8 +79,8 @@
 		--surface: light-dark(var(--p-white), var(--p-slate-800));
 		--surface-control: light-dark(var(--p-slate-200), var(--p-slate-700));
 		--surface-control-hover: light-dark(
-			color-mix(in oklch, var(--p-slate-200) 76%, var(--p-ink-light)),
-			color-mix(in oklch, var(--p-slate-700) 84%, var(--p-white))
+			color-mix(in oklab, var(--p-slate-200) 76%, var(--p-ink-light)),
+			color-mix(in oklab, var(--p-slate-700) 84%, var(--p-white))
 		);
 
 		--fg: light-dark(var(--p-ink-light), var(--p-ink-dark));
@@ -88,18 +88,18 @@
 		--fg-on-accent: light-dark(var(--p-white), oklch(0.14 0.015 70));
 
 		--border: light-dark(
-			color-mix(in oklch, var(--p-ink-light) 12%, transparent),
-			color-mix(in oklch, var(--p-white) 10%, transparent)
+			color-mix(in oklab, var(--p-ink-light) 12%, transparent),
+			color-mix(in oklab, var(--p-white) 10%, transparent)
 		);
 		--border-strong: light-dark(
-			color-mix(in oklch, var(--p-ink-light) 22%, transparent),
-			color-mix(in oklch, var(--p-white) 18%, transparent)
+			color-mix(in oklab, var(--p-ink-light) 48%, transparent),
+			color-mix(in oklab, var(--p-white) 40%, transparent)
 		);
 
 		--accent: light-dark(var(--p-amber-light), var(--p-amber-dark));
 		--accent-strong: light-dark(var(--p-amber-light-strong), var(--p-amber-dark-strong));
-		--accent-soft: color-mix(in oklch, var(--accent) 18%, transparent);
-		--accent-border: color-mix(in oklch, var(--accent) 46%, transparent);
+		--accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+		--accent-border: color-mix(in oklab, var(--accent) 68%, var(--surface));
 
 		--status-ok: light-dark(var(--p-emerald-light), var(--p-emerald-dark));
 		--status-warn: var(--accent);
@@ -111,14 +111,21 @@
 		--match-regex: light-dark(var(--p-amber-light), var(--p-amber-dark));
 
 		--mark-bg: light-dark(
-			color-mix(in oklch, var(--p-amber-dark) 40%, transparent),
-			color-mix(in oklch, var(--p-amber-dark) 28%, transparent)
+			color-mix(in oklab, var(--p-amber-dark) 40%, transparent),
+			color-mix(in oklab, var(--p-amber-dark) 28%, transparent)
 		);
 		--mark-fg: var(--fg);
 
 		--focus-ring: var(--accent);
 		--switch-track: light-dark(var(--p-slate-300), var(--p-slate-700));
 		--switch-thumb: var(--p-white);
+	}
+
+	@media (pointer: coarse) {
+		:root {
+			--control-sm: 2.5rem;
+			--control-md: 2.75rem;
+		}
 	}
 
 	:root[data-theme='dark'] {
@@ -274,7 +281,7 @@
 		min-block-size: var(--control-md);
 		padding-block: var(--space-1-5);
 		padding-inline: var(--space-3);
-		border: 1px solid transparent;
+		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-md);
 		background-color: var(--surface-control);
 		color: var(--fg);
@@ -300,13 +307,14 @@
 	}
 
 	.btn-accent {
+		border-color: transparent;
 		background-color: var(--accent);
 		color: var(--fg-on-accent);
 		font-weight: 600;
 	}
 
 	.btn-accent:hover:not(:disabled) {
-		background-color: color-mix(in oklch, var(--accent) 88%, var(--fg));
+		background-color: color-mix(in oklab, var(--accent) 88%, var(--fg));
 	}
 
 	.btn-ghost {
@@ -377,9 +385,14 @@
 	}
 
 	.cmd-alt-link {
+		display: inline-flex;
+		align-items: center;
 		justify-self: start;
+		min-block-size: var(--control-sm);
 		border: 0;
-		padding: 0;
+		padding-block: var(--space-1);
+		padding-inline: 0;
+		border-radius: var(--radius-xs);
 		background: none;
 		color: var(--fg-muted);
 		font-family: var(--font-mono);
@@ -395,6 +408,12 @@
 		text-decoration-color: currentColor;
 	}
 
+	/* Reflect keyboard focus on fallback <label for="folder-input"> in non-Chromium browsers */
+	.app-shell:has(#folder-input:focus-visible) label[for='folder-input'] {
+		outline: 2px solid var(--focus-ring);
+		outline-offset: 2px;
+	}
+
 	/* --- Inline Alert Banner --- */
 	.alert-banner {
 		display: flex;
@@ -406,14 +425,14 @@
 		padding-inline: var(--space-3);
 		border-radius: var(--radius-md);
 		border-inline-start: 3px solid var(--status-error);
-		background-color: color-mix(in oklch, var(--status-error) 14%, var(--surface));
+		background-color: color-mix(in oklab, var(--status-error) 14%, var(--surface));
 		color: var(--fg);
 		font-size: var(--text-base);
 	}
 
 	.alert-banner[data-tone='warn'] {
 		border-inline-start-color: var(--status-warn);
-		background-color: color-mix(in oklch, var(--status-warn) 14%, var(--surface));
+		background-color: color-mix(in oklab, var(--status-warn) 14%, var(--surface));
 	}
 
 	/* --- App Shell Grid (Single-Viewport Full + Split-Screen, Natural Flow Mobile) --- */

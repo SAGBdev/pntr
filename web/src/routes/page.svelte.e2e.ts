@@ -178,7 +178,9 @@ test('missing .pntr state detects PDFs and shows index command', async ({ page }
 		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
 
 		await expect(page.locator('main')).toHaveAttribute('data-state', 'missing-index');
-		await expect(page.getByRole('heading', { name: 'Missing .pntr index' })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Missing .pntr index', exact: true })
+		).toBeVisible();
 		await expect(page.getByText('3', { exact: true })).toBeVisible();
 		await expect(
 			page.getByText(
@@ -306,10 +308,11 @@ test('keyboard navigation and theme toggle work end-to-end', async ({ page, cont
 
 	const root = await createFolderFixture({ includePointer: true, includeDriftPdf: false });
 	try {
+		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.goto('/');
 
-		// Theme toggle switches document color-scheme attribute
-		const themeToggle = page.getByRole('switch', { name: /Switch to (light|dark) theme/i });
+		// Theme toggle switches document data-theme attribute
+		const themeToggle = page.getByRole('button', { name: /Switch to (light|dark) theme/i });
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		await themeToggle.click();
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -348,6 +351,221 @@ test('keyboard navigation and theme toggle work end-to-end', async ({ page, cont
 		await expect(searchInput).toHaveValue('');
 		await page.keyboard.press('Escape');
 		await expect(searchInput).not.toBeFocused();
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('WCAG AA contrast, hit targets, and keyboard-only traversal pass in both themes', async ({
+	page,
+	context
+}) => {
+	await context.route('https://huggingface.co/**', (route) => route.abort());
+	const root = await createFolderFixture({ includePointer: true, includeDriftPdf: true });
+	try {
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+		await page.goto('/');
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
+		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+
+		await page.locator('#search-input').fill('/Unidad|Matrices/');
+		await expect(page.locator('article[data-match-kind]')).toHaveCount(2);
+		await page.keyboard.press('ArrowDown');
+		await expect(page.locator('article[data-match-kind]').first()).toHaveAttribute(
+			'data-active',
+			'true'
+		);
+
+		const auditContrast = async (themeLabel: string) => {
+			const contrastFailures = await page.evaluate(() => {
+				const canvas = document.createElement('canvas');
+				canvas.width = 1;
+				canvas.height = 1;
+				const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+				const toRgba = (cssColor: string): [number, number, number, number] => {
+					ctx.clearRect(0, 0, 1, 1);
+					ctx.fillStyle = 'rgba(0,0,0,0)';
+					ctx.fillStyle = cssColor;
+					ctx.fillRect(0, 0, 1, 1);
+					const d = ctx.getImageData(0, 0, 1, 1).data;
+					return [d[0], d[1], d[2], d[3] / 255];
+				};
+				const composite = (
+					fg: [number, number, number, number],
+					bg: [number, number, number, number]
+				): [number, number, number, number] => {
+					const a = fg[3];
+					return [
+						fg[0] * a + bg[0] * (1 - a),
+						fg[1] * a + bg[1] * (1 - a),
+						fg[2] * a + bg[2] * (1 - a),
+						1
+					];
+				};
+				const effectiveBg = (el: Element): [number, number, number, number] => {
+					const chain: string[] = [];
+					let cur: Element | null = el;
+					while (cur) {
+						chain.push(getComputedStyle(cur).backgroundColor);
+						cur = cur.parentElement;
+					}
+					let bg: [number, number, number, number] = [0, 0, 0, 1];
+					for (let i = chain.length - 1; i >= 0; i--) {
+						const c = toRgba(chain[i]);
+						if (c[3] > 0) bg = composite(c, bg);
+					}
+					return bg;
+				};
+				const lum = (rgb: [number, number, number, number]) => {
+					const lin = [rgb[0], rgb[1], rgb[2]].map((v) => {
+						const s = v / 255;
+						return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+					});
+					return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+				};
+				const cr = (c1: [number, number, number, number], c2: [number, number, number, number]) => {
+					const l1 = lum(c1);
+					const l2 = lum(c2);
+					return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+				};
+
+				const fails: Array<{ text: string; ratio: number }> = [];
+				for (const el of document.querySelectorAll('*')) {
+					const h = el as HTMLElement;
+					if (h.offsetParent === null && getComputedStyle(h).position !== 'fixed') continue;
+					if (h.classList.contains('sr-only') || h.getAttribute('aria-hidden') === 'true') continue;
+					const hasText = [...h.childNodes].some(
+						(n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0
+					);
+					if (!hasText) continue;
+					const st = getComputedStyle(h);
+					if (parseFloat(st.opacity) < 0.99) continue;
+					const bg = effectiveBg(h);
+					const fg = composite(toRgba(st.color), bg);
+					const ratio = cr(fg, bg);
+					if (ratio < 4.5) {
+						fails.push({
+							text: h.textContent?.trim().slice(0, 32) ?? '',
+							ratio: Number(ratio.toFixed(2))
+						});
+					}
+				}
+				return fails;
+			});
+			expect(contrastFailures, `${themeLabel} contrast failures`).toEqual([]);
+		};
+
+		// 1. Desktop hit targets (>= 28px) on all visible interactive controls
+		const undersizedDesktop = await page.evaluate(() => {
+			return [...document.querySelectorAll('button, a[href], input:not(.sr-only)')]
+				.filter((el) => (el as HTMLElement).offsetParent !== null)
+				.map((el) => {
+					const r = el.getBoundingClientRect();
+					return {
+						label: (el.textContent || el.getAttribute('aria-label') || el.id).trim(),
+						width: Math.round(r.width),
+						height: Math.round(r.height)
+					};
+				})
+				.filter((item) => item.width < 28 || item.height < 28);
+		});
+		expect(undersizedDesktop, 'desktop undersized controls').toEqual([]);
+
+		// 2. WCAG AA text contrast in dark and light themes
+		await auditContrast('dark');
+		await page.getByRole('button', { name: 'Switch to light theme' }).click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+		await page.evaluate(
+			() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+		);
+		await auditContrast('light');
+
+		// 3. Full keyboard-only traversal without invisible stops or focus traps
+		await page.locator('body').click({ position: { x: 2, y: 2 } });
+		const visited: Array<{ id: string; srOnly: boolean; hasFocusIndicator: boolean }> = [];
+		let returnedToBody = false;
+		for (let i = 0; i < 40; i++) {
+			await page.keyboard.press('Tab');
+			const info = await page.evaluate(() => {
+				const el = document.activeElement as HTMLElement | null;
+				if (!el || el === document.body) {
+					return { isBody: true, id: 'BODY', srOnly: false, hasFocusIndicator: true };
+				}
+				const st = getComputedStyle(el);
+				const row = el.closest('.input-row');
+				const rowOutline = row ? getComputedStyle(row).outlineStyle : 'none';
+				const hasFocusIndicator =
+					(st.outlineStyle !== 'none' && parseFloat(st.outlineWidth) >= 2) ||
+					(el.id === 'search-input' && rowOutline !== 'none');
+				return {
+					isBody: false,
+					id: `${el.tagName.toLowerCase()}:${(el.textContent || el.getAttribute('aria-label') || el.id).trim().slice(0, 24)}`,
+					srOnly: el.classList.contains('sr-only'),
+					hasFocusIndicator
+				};
+			});
+			if (info.isBody) {
+				returnedToBody = true;
+				break;
+			}
+			visited.push(info);
+		}
+		expect(returnedToBody).toBe(true);
+		expect(visited.length).toBeGreaterThan(10);
+		expect(visited.filter((v) => v.srOnly)).toEqual([]);
+		expect(visited.filter((v) => !v.hasFocusIndicator)).toEqual([]);
+
+		// Enter on a focused button while activeHitIndex >= 0 activates the button, not PDF popup
+		const lexicalBtn = page.getByRole('button', { name: 'Lexical', exact: true });
+		await lexicalBtn.focus();
+		await page.keyboard.press('Enter');
+		await expect(lexicalBtn).toHaveAttribute('aria-pressed', 'true');
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('coarse-pointer touch targets meet >= 40px on mobile', async ({ page, context }) => {
+	await context.route('https://huggingface.co/**', (route) => route.abort());
+	const root = await createFolderFixture({ includePointer: true, includeDriftPdf: true });
+	try {
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Emulation.setDeviceMetricsOverride', {
+			width: 390,
+			height: 844,
+			deviceScaleFactor: 2,
+			mobile: true
+		});
+		await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+
+		await page.goto('/');
+		expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+
+		const getUndersized = () =>
+			page.evaluate(() =>
+				[...document.querySelectorAll('button, a[href], input:not(.sr-only)')]
+					.filter((el) => (el as HTMLElement).offsetParent !== null)
+					.map((el) => {
+						const r = el.getBoundingClientRect();
+						return {
+							label: (el.textContent || el.getAttribute('aria-label') || el.id).trim(),
+							width: Math.round(r.width),
+							height: Math.round(r.height)
+						};
+					})
+					.filter((item) => item.width < 40 || item.height < 40)
+			);
+
+		expect(await getUndersized(), 'empty-state coarse-pointer undersized controls').toEqual([]);
+
+		await page.locator('#folder-input').setInputFiles(join(root, 'uni-notes'));
+		await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+		await page.locator('#search-input').fill('fisica');
+		await expect(page.locator('article[data-match-kind]')).toHaveCount(1);
+
+		expect(await getUndersized(), 'loaded coarse-pointer undersized controls').toEqual([]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -64,6 +64,7 @@
 		align-items: center;
 		flex-wrap: nowrap;
 		gap: var(--space-1);
+		padding: var(--space-1);
 		overflow-x: auto;
 		scrollbar-width: thin;
 		scrollbar-color: var(--border-strong) transparent;
@@ -72,6 +73,7 @@
 
 	.subject-item {
 		flex-shrink: 0;
+		min-inline-size: var(--control-sm);
 		min-block-size: var(--control-sm);
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2-5);
@@ -89,7 +91,7 @@
 	}
 
 	.subject-item:hover:not([aria-pressed='true']) {
-		background-color: color-mix(in oklch, var(--surface-control) 75%, transparent);
+		background-color: color-mix(in oklab, var(--surface-control) 75%, transparent);
 		color: var(--fg);
 	}
 
@@ -103,7 +105,7 @@
 	@media (min-width: 64rem) {
 		.subjects-panel {
 			display: block;
-			padding: var(--space-4);
+			padding: var(--space-3);
 			border-radius: var(--radius-lg);
 			overflow-y: auto;
 			scrollbar-width: thin;
@@ -113,8 +115,8 @@
 		.panel-eyebrow {
 			inline-size: 100%;
 			margin-inline-end: 0;
-			margin-block-end: var(--space-2);
-			padding-inline: var(--space-2-5);
+			margin-block-end: var(--space-1);
+			padding-inline: var(--space-3);
 			line-height: 1.15;
 		}
 
