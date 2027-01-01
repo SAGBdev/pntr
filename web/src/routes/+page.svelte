@@ -33,6 +33,7 @@
 		canReloadFolder={session.canReloadFolder}
 		isReopeningFolder={session.isReopeningFolder}
 		isReloadingFolder={session.isReloadingFolder}
+		isLoadingFolder={session.isLoadingFolder}
 		folderError={session.folderError}
 		uiNotice={session.uiNotice}
 		theme={session.theme}
@@ -64,6 +65,8 @@
 				savedFolder={session.savedFolder}
 				supportsDirectoryPicker={session.supportsDirectoryPicker}
 				isReopeningFolder={session.isReopeningFolder}
+				isLoadingFolder={session.isLoadingFolder}
+				folderLoadLabel={session.folderLoadLabel}
 				reason={session.parsedPointer && 'reason' in session.parsedPointer
 					? session.parsedPointer.reason
 					: undefined}
@@ -74,6 +77,7 @@
 				onReopenSaved={() => void session.reopenSavedFolder(true)}
 				onCopyCommand={() => void session.copyCommand()}
 				onToggleLocalClone={() => session.toggleLocalClone()}
+				onDropDataTransfer={(dt: DataTransfer | null) => session.handleFolderDrop(dt)}
 			/>
 		{:else if session.loadedIndex && session.folder}
 			{#if session.showSubjectRail}

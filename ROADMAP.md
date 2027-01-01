@@ -10,10 +10,7 @@ Active queue of self-contained tasks to make `pntr` a build-it-and-forget-it `1.
 
 Nail down visual identity, installable offline PWA support, strict token compliance, and polished UI/accessibility primitives.
 
-### 2.9 Folder loading indicator & drag-and-drop onto `EmptyState`
-- **Files:** `web/src/routes/+page.svelte`, `web/src/lib/components/EmptyState.svelte`, `web/src/lib/folder.ts`
-- **Scope:** Add an `isLoadingFolder` visual indicator while walking directories, parsing `.pntr`, and building BM25; allow dropping a folder directly onto `EmptyState` (using `getAsFileSystemHandle()` on Chromium with `webkitGetAsEntry()` fallback where supported).
-- **Done when:** Large folder loads show clear progress/busy state, and dropping a folder loads it identically to the folder picker.
+_All tasks completed — ready to cut release._
 
 ---
 

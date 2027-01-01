@@ -36,6 +36,7 @@ export {
 	extractSubjectCounts,
 	extractSubjects,
 	isHiddenOrIgnored,
+	loadFromDirectoryEntry,
 	loadFromDirectoryHandle,
 	loadFromFileList,
 	normalizePosixPath,

@@ -17,6 +17,7 @@
 		canReloadFolder: boolean;
 		isReopeningFolder: boolean;
 		isReloadingFolder: boolean;
+		isLoadingFolder?: boolean;
 		folderError: string | null;
 		uiNotice: string | null;
 		theme: 'dark' | 'light';
@@ -45,6 +46,7 @@
 		canReloadFolder,
 		isReopeningFolder,
 		isReloadingFolder,
+		isLoadingFolder = false,
 		folderError,
 		uiNotice,
 		theme,
@@ -74,7 +76,7 @@
 		if (appState === 'missing-index') return 'missing';
 		if (appState === 'schema-mismatch') return 'warn';
 		if (appState === 'invalid-index') return 'error';
-		if (isReloadingFolder || semanticState === 'warming-up') return 'warming';
+		if (isReloadingFolder || isLoadingFolder || semanticState === 'warming-up') return 'warming';
 		return 'ready';
 	});
 
@@ -132,6 +134,7 @@
 				{canReloadFolder}
 				{isReopeningFolder}
 				{isReloadingFolder}
+				{isLoadingFolder}
 				bind:fileInputEl
 				{onOpenPicker}
 				{onReopenSaved}

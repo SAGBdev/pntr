@@ -8,6 +8,7 @@ import {
 	extractSubjects,
 	isHiddenOrIgnored,
 	isPathExcluded,
+	loadFromDirectoryEntry,
 	loadFromDirectoryHandle,
 	loadFromFileList,
 	normalizePosixPath,
@@ -338,6 +339,63 @@ describe('.pntrignore support', () => {
 		const loaded = await loadFromDirectoryHandle(mockHandle);
 		expect(loaded.pdfs.map((p) => p.path)).toEqual(['keep.pdf']);
 		expect(loaded.ignoreFile?.name).toBe('.pntrignore');
+	});
+});
+
+describe('loadFromDirectoryEntry', () => {
+	it('reads all directory batches, filters hidden/.pntrignore files, and sorts PDFs', async () => {
+		const fileEntry = (name: string, file: File) => ({
+			isFile: true as const,
+			isDirectory: false as const,
+			name,
+			file: (ok: (f: File) => void) => ok(file)
+		});
+		const dirEntry = (name: string, batches: unknown[][]) => ({
+			isFile: false as const,
+			isDirectory: true as const,
+			name,
+			createReader: () => {
+				let idx = 0;
+				return {
+					readEntries: (ok: (entries: unknown[]) => void) => {
+						ok(idx < batches.length ? batches[idx++] : []);
+					}
+				};
+			}
+		});
+
+		const pointerFile = makeFile('.pntr', 'ptr');
+		const ignoreFile = makeFile('.pntrignore', 'archive/\n*.draft.pdf\n');
+		const bPdf = makeFile('b.pdf', 'pdf-b');
+		const aPdf = makeFile('a.PDF', 'pdf-a');
+		const draftPdf = makeFile('x.draft.pdf', 'draft');
+		const archivedPdf = makeFile('old.pdf', 'old');
+		const hiddenPdf = makeFile('.secret.pdf', 'sec');
+		const desktopIni = makeFile('desktop.ini', 'ini');
+		const rootPdf = makeFile('root.pdf', 'root');
+
+		const rootEntry = dirEntry('Uni', [
+			[
+				fileEntry('.pntr', pointerFile),
+				fileEntry('.pntrignore', ignoreFile),
+				fileEntry('b.pdf', bPdf),
+				fileEntry('.secret.pdf', hiddenPdf),
+				fileEntry('desktop.ini', desktopIni)
+			],
+			[
+				fileEntry('root.pdf', rootPdf),
+				fileEntry('x.draft.pdf', draftPdf),
+				dirEntry('.git', [[fileEntry('ignored.pdf', makeFile('ignored.pdf', 'git'))]]),
+				dirEntry('archive', [[fileEntry('old.pdf', archivedPdf)]]),
+				dirEntry('Fisica', [[fileEntry('a.PDF', aPdf)]])
+			]
+		]) as unknown as FileSystemDirectoryEntry;
+
+		const loaded = await loadFromDirectoryEntry(rootEntry);
+		expect(loaded.name).toBe('Uni');
+		expect(loaded.pointerFile).toBe(pointerFile);
+		expect(loaded.ignoreFile).toBe(ignoreFile);
+		expect(loaded.pdfs.map((p) => p.path)).toEqual(['Fisica/a.PDF', 'b.pdf', 'root.pdf']);
 	});
 });
 

@@ -8,6 +8,7 @@
 		canReloadFolder: boolean;
 		isReopeningFolder: boolean;
 		isReloadingFolder: boolean;
+		isLoadingFolder?: boolean;
 		fileInputEl?: HTMLInputElement | null;
 		onOpenPicker: () => void;
 		onReopenSaved: () => void;
@@ -23,6 +24,7 @@
 		canReloadFolder,
 		isReopeningFolder,
 		isReloadingFolder,
+		isLoadingFolder = false,
 		fileInputEl = $bindable(null),
 		onOpenPicker,
 		onReopenSaved,
@@ -56,6 +58,7 @@
 			<button
 				type="button"
 				class="folder-trigger"
+				disabled={isLoadingFolder}
 				title={`Current folder: ${folderLabel} — click to change folder`}
 				onclick={onOpenPicker}
 			>
@@ -65,7 +68,7 @@
 				<button
 					type="button"
 					class="btn btn-sm"
-					disabled={isReloadingFolder}
+					disabled={isReloadingFolder || isLoadingFolder}
 					title="Re-read .pntr and refresh folder drift"
 					onclick={onReloadFolder}
 				>
@@ -86,7 +89,7 @@
 			<button
 				type="button"
 				class="btn btn-accent btn-sm"
-				disabled={isReopeningFolder}
+				disabled={isReopeningFolder || isLoadingFolder}
 				onclick={onReopenSaved}
 			>
 				{isReopeningFolder ? 'Reopening…' : `Reopen "${savedFolder.name || 'last folder'}"`}
@@ -94,7 +97,7 @@
 			<button
 				type="button"
 				class="btn btn-ghost btn-sm"
-				disabled={isReopeningFolder}
+				disabled={isReopeningFolder || isLoadingFolder}
 				onclick={onForgetSaved}
 			>
 				Forget
@@ -103,6 +106,7 @@
 		<button
 			type="button"
 			class={savedFolder ? 'btn btn-sm' : 'btn btn-accent btn-sm'}
+			disabled={isLoadingFolder}
 			onclick={onOpenPicker}
 		>
 			Open folder
@@ -111,6 +115,8 @@
 		<label
 			for="folder-input"
 			class="btn btn-accent btn-sm"
+			data-disabled={isLoadingFolder ? 'true' : undefined}
+			aria-disabled={isLoadingFolder ? 'true' : undefined}
 			title="Choose a folder containing PDFs and a .pntr index"
 		>
 			Choose folder
@@ -161,13 +167,23 @@
 			border-color var(--dur-fast) var(--ease-snappy);
 	}
 
-	.folder-trigger:hover {
+	.folder-trigger:hover:not(:disabled) {
 		background-color: var(--surface-control);
 		border-color: var(--border-strong);
 	}
 
-	.folder-trigger:active {
+	.folder-trigger:active:not(:disabled) {
 		transform: translateY(1px);
+	}
+
+	.folder-trigger:disabled {
+		opacity: 0.55;
+		cursor: wait;
+	}
+
+	label[data-disabled='true'] {
+		opacity: 0.45;
+		pointer-events: none;
 	}
 
 	.folder-icon {

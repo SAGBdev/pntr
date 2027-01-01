@@ -777,3 +777,226 @@ test('subject rail shows tabular PDF counts, truncates long names, and auto-hide
 		rmSync(flatRoot, { recursive: true, force: true });
 	}
 });
+
+test('EmptyState drag-and-drop rejects invalid drops, shows loading state, and loads folders via both APIs', async ({
+	page,
+	context
+}) => {
+	await context.route('https://huggingface.co/**', (route) => route.abort());
+	const pdfBytes = Array.from(makeMinimalPdf('Gauss'));
+	const pdfHash = sha256Hex(new Uint8Array(pdfBytes));
+	const payload: PointerPayload = {
+		files: [
+			{
+				path: 'Fisica/unidad-2.pdf',
+				size: pdfBytes.length,
+				fast_hash: pdfHash,
+				page_count: 1,
+				scanned_pages: [],
+				status: 'ok'
+			}
+		],
+		pages: [[0, 1, 'Ley de Gauss y flujo eléctrico']],
+		chunks: [[0, 0, 30]]
+	};
+	const pointerBuf = await buildPointerBuffer({
+		header: {
+			schema_version: 1,
+			indexer_version: '0.3.0',
+			generated_at: '2026-12-25T12:00:00Z',
+			model: {
+				provider: 'onnx-local',
+				id: 'multilingual-e5-small',
+				dtype: 'q8',
+				dims: 384,
+				pooling: 'mean',
+				normalize: true
+			},
+			stats: { file_count: 1, scanned_file_count: 0, page_count: 1, chunk_count: 1 },
+			quantization: { scheme: 'per-vector-symmetric-int8', scales_dtype: 'float32' }
+		},
+		payload,
+		includeVectors: false
+	});
+	const pointerBytes = Array.from(new Uint8Array(pointerBuf));
+
+	await page.goto('/');
+	const dropZone = page.locator('section.empty-layout');
+	const heroCard = page.locator('article.hero-card');
+
+	// 1. Visual drag-over cue turns on for file drags and clears on dragleave
+	await dropZone.evaluate((el) => {
+		const dt = { types: ['Files'], dropEffect: 'none', files: [], items: [] };
+		const enter = new Event('dragenter', { bubbles: true, cancelable: true });
+		Object.defineProperty(enter, 'dataTransfer', { value: dt });
+		el.dispatchEvent(enter);
+	});
+	await expect(heroCard).toHaveAttribute('data-drag-over', 'true');
+	await expect(page.getByText('Drop folder to open')).toBeVisible();
+
+	await dropZone.evaluate((el) => {
+		el.dispatchEvent(new Event('dragleave', { bubbles: true, cancelable: true }));
+	});
+	await expect(heroCard).not.toHaveAttribute('data-drag-over', 'true');
+
+	// 2. Multiple dropped items are rejected unambiguously
+	await dropZone.evaluate((el) => {
+		const item = {
+			kind: 'file',
+			getAsFileSystemHandle: () => Promise.resolve({ kind: 'directory', name: 'A' })
+		};
+		const dt = { types: ['Files'], dropEffect: 'none', files: [], items: [item, item] };
+		const drop = new Event('drop', { bubbles: true, cancelable: true });
+		Object.defineProperty(drop, 'dataTransfer', { value: dt });
+		el.dispatchEvent(drop);
+	});
+	await expect(page.getByRole('alert')).toContainText('Drop a single folder');
+
+	// 3. Dropping a single loose file is rejected
+	await dropZone.evaluate((el) => {
+		const dt = {
+			types: ['Files'],
+			dropEffect: 'none',
+			files: [],
+			items: [
+				{
+					kind: 'file',
+					getAsFileSystemHandle: () => Promise.resolve({ kind: 'file', name: 'notes.pdf' })
+				}
+			]
+		};
+		const drop = new Event('drop', { bubbles: true, cancelable: true });
+		Object.defineProperty(drop, 'dataTransfer', { value: dt });
+		el.dispatchEvent(drop);
+	});
+	await expect(page.getByRole('alert')).toContainText('not individual files');
+
+	// 4. Slow getAsFileSystemHandle() directory drop displays loading indicator, then loads
+	await dropZone.evaluate(
+		(el, data) => {
+			let release!: () => void;
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			(window as unknown as Record<string, () => void>).__releaseDrop = release;
+
+			const pdfFile = new File([new Uint8Array(data.pdfBytes)], 'unidad-2.pdf', {
+				type: 'application/pdf'
+			});
+			const ptrFile = new File([new Uint8Array(data.pointerBytes)], '.pntr');
+
+			const dirHandle = {
+				kind: 'directory',
+				name: 'dropped-handle-uni',
+				queryPermission: () => Promise.resolve('granted'),
+				async *entries() {
+					await gate;
+					yield ['.pntr', { kind: 'file', name: '.pntr', getFile: () => Promise.resolve(ptrFile) }];
+					yield [
+						'Fisica',
+						{
+							kind: 'directory',
+							name: 'Fisica',
+							async *entries() {
+								await Promise.resolve();
+								yield [
+									'unidad-2.pdf',
+									{ kind: 'file', name: 'unidad-2.pdf', getFile: () => Promise.resolve(pdfFile) }
+								];
+							}
+						}
+					];
+				}
+			};
+			const dt = {
+				types: ['Files'],
+				dropEffect: 'none',
+				files: [],
+				items: [{ kind: 'file', getAsFileSystemHandle: () => Promise.resolve(dirHandle) }]
+			};
+			const drop = new Event('drop', { bubbles: true, cancelable: true });
+			Object.defineProperty(drop, 'dataTransfer', { value: dt });
+			el.dispatchEvent(drop);
+		},
+		{ pdfBytes, pointerBytes }
+	);
+
+	await expect(heroCard).toHaveAttribute('aria-busy', 'true');
+	await expect(heroCard.getByRole('status')).toContainText('Scanning folder…');
+
+	await page.evaluate(() => (window as unknown as Record<string, () => void>).__releaseDrop());
+	await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+	await expect(page.locator('.folder-name')).toHaveText('dropped-handle-uni');
+	await page.locator('#search-input').fill('gauss');
+	await expect(page.getByText('unidad-2.pdf', { exact: true })).toBeVisible();
+
+	// 5. Fallback webkitGetAsEntry() drop loads identically on fresh page
+	await page.goto('/');
+	await page.locator('section.empty-layout').evaluate(
+		(el, data) => {
+			const pdfFile = new File([new Uint8Array(data.pdfBytes)], 'unidad-2.pdf', {
+				type: 'application/pdf'
+			});
+			const ptrFile = new File([new Uint8Array(data.pointerBytes)], '.pntr');
+
+			const makeReader = (children: unknown[]) => {
+				let done = false;
+				return {
+					readEntries: (ok: (entries: unknown[]) => void) => {
+						if (done) {
+							ok([]);
+							return;
+						}
+						done = true;
+						ok(children);
+					}
+				};
+			};
+
+			const rootEntry = {
+				isFile: false,
+				isDirectory: true,
+				name: 'dropped-entry-uni',
+				createReader: () =>
+					makeReader([
+						{
+							isFile: true,
+							isDirectory: false,
+							name: '.pntr',
+							file: (ok: (f: File) => void) => ok(ptrFile)
+						},
+						{
+							isFile: false,
+							isDirectory: true,
+							name: 'Fisica',
+							createReader: () =>
+								makeReader([
+									{
+										isFile: true,
+										isDirectory: false,
+										name: 'unidad-2.pdf',
+										file: (ok: (f: File) => void) => ok(pdfFile)
+									}
+								])
+						}
+					])
+			};
+
+			const dt = {
+				types: ['Files'],
+				dropEffect: 'none',
+				files: [],
+				items: [{ kind: 'file', webkitGetAsEntry: () => rootEntry }]
+			};
+			const drop = new Event('drop', { bubbles: true, cancelable: true });
+			Object.defineProperty(drop, 'dataTransfer', { value: dt });
+			el.dispatchEvent(drop);
+		},
+		{ pdfBytes, pointerBytes }
+	);
+
+	await expect(page.locator('main')).toHaveAttribute('data-state', 'loaded');
+	await expect(page.locator('.folder-name')).toHaveText('dropped-entry-uni');
+	await page.locator('#search-input').fill('gauss');
+	await expect(page.getByText('unidad-2.pdf', { exact: true })).toBeVisible();
+});

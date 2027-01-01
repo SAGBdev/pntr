@@ -9,6 +9,7 @@ import {
 	extractSubjectCounts,
 	extractSubjects,
 	getSubject,
+	loadFromDirectoryEntry,
 	loadFromDirectoryHandle,
 	loadFromFileList,
 	loadLastFolderHandle,
@@ -32,6 +33,7 @@ import {
 } from './index';
 
 export type AppState = 'empty' | 'missing-index' | 'schema-mismatch' | 'invalid-index' | 'loaded';
+export type FolderLoadPhase = 'scanning' | 'parsing' | 'indexing';
 export type SemanticState = 'idle' | 'unsupported' | 'warming-up' | 'ready' | 'error';
 export type MatchKind = 'regex' | 'lexical' | 'semantic' | 'hybrid';
 
@@ -43,6 +45,20 @@ export interface DisplayHit {
 
 interface WindowWithPicker extends Window {
 	showDirectoryPicker?: (options?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandle>;
+}
+
+interface DataTransferItemWithHandle extends DataTransferItem {
+	getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+}
+
+function yieldToPaint(): Promise<void> {
+	return new Promise((resolve) => {
+		if (typeof requestAnimationFrame === 'function') {
+			requestAnimationFrame(() => setTimeout(resolve, 0));
+		} else {
+			setTimeout(resolve, 0);
+		}
+	});
 }
 
 const THEME_STORAGE_KEY = 'pntr-theme';
@@ -120,6 +136,7 @@ export class PntrSession {
 	activeDirectoryHandle = $state<FileSystemDirectoryHandle | null>(null);
 	isReopeningFolder = $state(false);
 	isReloadingFolder = $state(false);
+	folderLoadPhase = $state<FolderLoadPhase | null>(null);
 	folderError = $state<string | null>(null);
 	parsedPointer = $state<ParsedPointer | null>(null);
 	drift = $state<DriftReport | null>(null);
@@ -172,6 +189,15 @@ export class PntrSession {
 	);
 
 	canReloadFolder = $derived(this.supportsDirectoryPicker && this.activeDirectoryHandle !== null);
+
+	isLoadingFolder = $derived(this.folderLoadPhase !== null);
+
+	folderLoadLabel = $derived.by(() => {
+		if (this.folderLoadPhase === 'scanning') return 'Scanning folder…';
+		if (this.folderLoadPhase === 'parsing') return 'Reading .pntr…';
+		if (this.folderLoadPhase === 'indexing') return 'Building search index…';
+		return '';
+	});
 
 	loadedIndex = $derived<ParsedPointerOk | null>(
 		this.parsedPointer?.status === 'ok' ? this.parsedPointer : null
@@ -516,39 +542,48 @@ export class PntrSession {
 
 		if (!nextFolder.pointerFile) {
 			this.selectedSubject = null;
+			this.folderLoadPhase = null;
 			return;
 		}
 
-		let buffer: ArrayBuffer;
+		let parsed: ParsedPointer;
 		try {
-			buffer = await nextFolder.pointerFile.arrayBuffer();
-		} catch (err) {
-			this.selectedSubject = null;
-			this.parsedPointer = {
-				status: 'invalid',
-				reason: `Failed to read .pntr file: ${err instanceof Error ? err.message : String(err)}`
-			};
-			return;
-		}
-		const parsed = await parsePointer(buffer);
-		this.parsedPointer = parsed;
+			this.folderLoadPhase = 'parsing';
+			let buffer: ArrayBuffer;
+			try {
+				buffer = await nextFolder.pointerFile.arrayBuffer();
+			} catch (err) {
+				this.selectedSubject = null;
+				this.parsedPointer = {
+					status: 'invalid',
+					reason: `Failed to read .pntr file: ${err instanceof Error ? err.message : String(err)}`
+				};
+				return;
+			}
+			parsed = await parsePointer(buffer);
+			this.parsedPointer = parsed;
 
-		if (parsed.status !== 'ok') {
-			this.selectedSubject = null;
-			return;
-		}
+			if (parsed.status !== 'ok') {
+				this.selectedSubject = null;
+				return;
+			}
 
-		if (preserveSearch) {
-			const nextSubjects = extractSubjects(parsed.payload.files);
-			this.selectedSubject =
-				shouldShowSubjectRail(nextSubjects) &&
-				prevSubject !== null &&
-				nextSubjects.includes(prevSubject)
-					? prevSubject
-					: null;
-		}
+			if (preserveSearch) {
+				const nextSubjects = extractSubjects(parsed.payload.files);
+				this.selectedSubject =
+					shouldShowSubjectRail(nextSubjects) &&
+					prevSubject !== null &&
+					nextSubjects.includes(prevSubject)
+						? prevSubject
+						: null;
+			}
 
-		this.#bm25Index = new Bm25Index(parsed.payload);
+			this.folderLoadPhase = 'indexing';
+			await yieldToPaint();
+			this.#bm25Index = new Bm25Index(parsed.payload);
+		} finally {
+			this.folderLoadPhase = null;
+		}
 
 		if (!parsed.modelSupported && this.selectedMode === 'hybrid') {
 			this.selectedMode = 'auto';
@@ -582,9 +617,11 @@ export class PntrSession {
 			this.fileInputEl?.click();
 			return;
 		}
+		if (this.isLoadingFolder) return;
 		try {
 			this.folderError = null;
 			const handle = await picker({ mode: 'read' });
+			this.folderLoadPhase = 'scanning';
 			const loaded = await loadFromDirectoryHandle(handle);
 			this.activeDirectoryHandle = handle;
 			await this.applyLoadedFolder(loaded);
@@ -595,12 +632,14 @@ export class PntrSession {
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
 			this.folderError = err instanceof Error ? err.message : String(err);
+		} finally {
+			this.folderLoadPhase = null;
 		}
 	}
 
 	async reopenSavedFolder(requestPermission: boolean): Promise<void> {
 		const target = this.savedFolder;
-		if (!target) return;
+		if (!target || this.isLoadingFolder) return;
 		this.isReopeningFolder = true;
 		this.folderError = null;
 		try {
@@ -611,6 +650,7 @@ export class PntrSession {
 				}
 				return;
 			}
+			this.folderLoadPhase = 'scanning';
 			const loaded = await loadFromDirectoryHandle(target.handle);
 			this.activeDirectoryHandle = target.handle;
 			await this.applyLoadedFolder(loaded);
@@ -625,13 +665,14 @@ export class PntrSession {
 			}
 			this.folderError = err instanceof Error ? err.message : String(err);
 		} finally {
+			this.folderLoadPhase = null;
 			this.isReopeningFolder = false;
 		}
 	}
 
 	async reloadActiveFolder(): Promise<void> {
 		const handle = this.activeDirectoryHandle;
-		if (!handle || this.isReloadingFolder) return;
+		if (!handle || this.isReloadingFolder || this.isLoadingFolder) return;
 		this.isReloadingFolder = true;
 		this.folderError = null;
 		try {
@@ -640,12 +681,14 @@ export class PntrSession {
 				this.folderError = `Permission to read "${handle.name || 'folder'}" was not granted.`;
 				return;
 			}
+			this.folderLoadPhase = 'scanning';
 			const loaded = await loadFromDirectoryHandle(handle);
 			await this.applyLoadedFolder(loaded, { preserveSearch: true });
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
 			this.folderError = err instanceof Error ? err.message : String(err);
 		} finally {
+			this.folderLoadPhase = null;
 			this.isReloadingFolder = false;
 		}
 	}
@@ -657,17 +700,101 @@ export class PntrSession {
 
 	async handleFileInputChange(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
-		if (!input.files || input.files.length === 0) return;
+		if (!input.files || input.files.length === 0 || this.isLoadingFolder) {
+			input.value = '';
+			return;
+		}
 		try {
 			this.folderError = null;
+			this.folderLoadPhase = 'scanning';
 			const loaded = loadFromFileList(input.files);
 			this.activeDirectoryHandle = null;
 			await this.applyLoadedFolder(loaded);
 		} catch (err) {
 			this.folderError = err instanceof Error ? err.message : String(err);
 		} finally {
+			this.folderLoadPhase = null;
 			input.value = '';
 		}
+	}
+
+	handleFolderDrop(dataTransfer: DataTransfer | null): void {
+		if (!dataTransfer || this.isLoadingFolder) return;
+
+		// Read DataTransfer synchronously before any await (cleared after the event turn).
+		const items = Array.from(dataTransfer.items ?? []).filter((item) => item.kind === 'file');
+		if (items.length === 0) {
+			const files = dataTransfer.files;
+			if (files.length > 1) {
+				this.folderError = 'Drop a single folder containing PDFs and a .pntr index.';
+			} else if (files.length === 1) {
+				this.folderError =
+					'Drop a single folder containing PDFs and a .pntr index, not individual files.';
+			}
+			return;
+		}
+
+		if (items.length > 1) {
+			this.folderError = 'Drop a single folder containing PDFs and a .pntr index.';
+			return;
+		}
+
+		const item = items[0] as DataTransferItemWithHandle;
+		const handlePromise =
+			typeof item.getAsFileSystemHandle === 'function' ? item.getAsFileSystemHandle() : null;
+		const entry =
+			!handlePromise && typeof item.webkitGetAsEntry === 'function'
+				? item.webkitGetAsEntry()
+				: null;
+
+		if (!handlePromise && !entry) {
+			this.folderError =
+				'Folder drag-and-drop is not supported in this browser. Use Choose folder instead.';
+			return;
+		}
+
+		this.folderError = null;
+		void (async () => {
+			try {
+				if (handlePromise) {
+					const handle = await handlePromise;
+					if (!handle || handle.kind !== 'directory') {
+						this.folderError =
+							'Drop a single folder containing PDFs and a .pntr index, not individual files.';
+						return;
+					}
+					const dirHandle = handle as FileSystemDirectoryHandle;
+					this.folderLoadPhase = 'scanning';
+					const loaded = await loadFromDirectoryHandle(dirHandle);
+					this.activeDirectoryHandle = dirHandle;
+					await this.applyLoadedFolder(loaded);
+					const persisted = await saveLastFolderHandle(dirHandle);
+					if (persisted) {
+						this.savedFolder = {
+							handle: dirHandle,
+							name: dirHandle.name || loaded.name,
+							savedAt: Date.now()
+						};
+					}
+					return;
+				}
+
+				if (!entry || !entry.isDirectory) {
+					this.folderError =
+						'Drop a single folder containing PDFs and a .pntr index, not individual files.';
+					return;
+				}
+				this.folderLoadPhase = 'scanning';
+				const loaded = await loadFromDirectoryEntry(entry as FileSystemDirectoryEntry);
+				this.activeDirectoryHandle = null;
+				await this.applyLoadedFolder(loaded);
+			} catch (err) {
+				if (err instanceof DOMException && err.name === 'AbortError') return;
+				this.folderError = err instanceof Error ? err.message : String(err);
+			} finally {
+				this.folderLoadPhase = null;
+			}
+		})();
 	}
 
 	async runSearch(options?: { debounceSemantic?: boolean }): Promise<void> {

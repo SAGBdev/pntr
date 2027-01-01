@@ -8,6 +8,8 @@
 		savedFolder: SavedFolderEntry | null;
 		supportsDirectoryPicker: boolean;
 		isReopeningFolder: boolean;
+		isLoadingFolder: boolean;
+		folderLoadLabel: string;
 		reason?: string;
 		indexCommand: string;
 		commandCopied: boolean;
@@ -16,6 +18,7 @@
 		onReopenSaved: () => void;
 		onCopyCommand: () => void;
 		onToggleLocalClone: () => void;
+		onDropDataTransfer: (dataTransfer: DataTransfer | null) => void;
 	}
 
 	let {
@@ -24,6 +27,8 @@
 		savedFolder,
 		supportsDirectoryPicker,
 		isReopeningFolder,
+		isLoadingFolder,
+		folderLoadLabel,
 		reason = '',
 		indexCommand,
 		commandCopied,
@@ -31,8 +36,44 @@
 		onOpenPicker,
 		onReopenSaved,
 		onCopyCommand,
-		onToggleLocalClone
+		onToggleLocalClone,
+		onDropDataTransfer
 	}: Props = $props();
+
+	let dragDepth = $state(0);
+	const isDragOver = $derived(dragDepth > 0 && !isLoadingFolder);
+
+	function hasFiles(event: DragEvent): boolean {
+		return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+	}
+
+	function handleDragEnter(event: DragEvent): void {
+		if (!hasFiles(event) || isLoadingFolder) return;
+		event.preventDefault();
+		dragDepth += 1;
+	}
+
+	function handleDragOver(event: DragEvent): void {
+		if (!hasFiles(event) || isLoadingFolder) return;
+		event.preventDefault();
+		if (event.dataTransfer) {
+			event.dataTransfer.dropEffect = 'copy';
+		}
+	}
+
+	function handleDragLeave(): void {
+		if (dragDepth > 0) {
+			dragDepth -= 1;
+		}
+	}
+
+	function handleDrop(event: DragEvent): void {
+		if (!hasFiles(event) && (event.dataTransfer?.files.length ?? 0) === 0) return;
+		event.preventDefault();
+		dragDepth = 0;
+		if (isLoadingFolder) return;
+		onDropDataTransfer(event.dataTransfer);
+	}
 
 	const isAlert = $derived(viewState === 'schema-mismatch' || viewState === 'invalid-index');
 
@@ -58,8 +99,21 @@
 	});
 </script>
 
-<section class="empty-layout" aria-label={sectionLabel} role={isAlert ? 'alert' : undefined}>
-	<article class="bento-card hero-card" data-tone={isAlert ? 'error' : 'neutral'}>
+<section
+	class="empty-layout"
+	aria-label={sectionLabel}
+	role={isAlert ? 'alert' : undefined}
+	ondragenter={handleDragEnter}
+	ondragover={handleDragOver}
+	ondragleave={handleDragLeave}
+	ondrop={handleDrop}
+>
+	<article
+		class="bento-card hero-card"
+		data-tone={isAlert ? 'error' : 'neutral'}
+		data-drag-over={isDragOver ? 'true' : undefined}
+		aria-busy={isLoadingFolder ? 'true' : undefined}
+	>
 		<p class="eyebrow mono">{eyebrow}</p>
 		<h2>{heading}</h2>
 
@@ -74,7 +128,7 @@
 						<button
 							type="button"
 							class="btn btn-accent"
-							disabled={isReopeningFolder}
+							disabled={isReopeningFolder || isLoadingFolder}
 							onclick={onReopenSaved}
 						>
 							{isReopeningFolder ? 'Reopening…' : `Reopen "${savedFolder.name || 'last folder'}"`}
@@ -83,13 +137,24 @@
 					<button
 						type="button"
 						class={savedFolder ? 'btn' : 'btn btn-accent'}
+						disabled={isLoadingFolder}
 						onclick={onOpenPicker}
 					>
 						Open folder
 					</button>
 				{:else}
-					<label for="folder-input" class="btn btn-accent">Choose folder</label>
+					<label
+						for="folder-input"
+						class="btn btn-accent"
+						data-disabled={isLoadingFolder ? 'true' : undefined}
+						aria-disabled={isLoadingFolder ? 'true' : undefined}
+					>
+						Choose folder
+					</label>
 				{/if}
+				<p class="drop-hint mono" data-active={isDragOver ? 'true' : undefined}>
+					{isDragOver ? 'Drop folder to open' : 'or drop a folder here'}
+				</p>
 			</div>
 		{:else if viewState === 'missing-index' && folder}
 			<p class="lead">
@@ -97,8 +162,21 @@
 				<strong>{folder.pdfs.length}</strong> PDF file{folder.pdfs.length === 1 ? '' : 's'}, but no
 				<code>.pntr</code> file was found at its root.
 			</p>
+			{#if isDragOver}
+				<p class="drop-hint mono" data-active="true">Drop folder to open</p>
+			{/if}
 		{:else}
 			<p class="lead">{reason}</p>
+			{#if isDragOver}
+				<p class="drop-hint mono" data-active="true">Drop folder to open</p>
+			{/if}
+		{/if}
+
+		{#if isLoadingFolder}
+			<div class="load-status" role="status" aria-live="polite">
+				<progress class="load-progress" aria-label={folderLoadLabel}></progress>
+				<span class="mono">{folderLoadLabel}</span>
+			</div>
 		{/if}
 
 		<div class="cmd-block">
@@ -156,10 +234,20 @@
 		display: grid;
 		gap: var(--space-4);
 		padding: clamp(1.25rem, 1rem + 1.2vw, 2rem);
+		border: 1px solid transparent;
+		transition:
+			border-color var(--dur-fast) var(--ease-snappy),
+			background-color var(--dur-fast) var(--ease-snappy);
 	}
 
 	.hero-card[data-tone='error'] {
-		border: 1px solid color-mix(in oklch, var(--status-error) 45%, transparent);
+		border-color: color-mix(in oklch, var(--status-error) 45%, transparent);
+	}
+
+	.hero-card[data-drag-over='true'] {
+		border-style: dashed;
+		border-color: var(--accent);
+		background-color: color-mix(in oklab, var(--accent) 8%, var(--surface));
 	}
 
 	.eyebrow {
@@ -190,7 +278,74 @@
 	.hero-actions {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+	}
+
+	.hero-actions label[data-disabled='true'] {
+		opacity: 0.45;
+		pointer-events: none;
+	}
+
+	.drop-hint {
+		font-size: var(--text-xs);
+		color: var(--fg-muted);
+	}
+
+	.drop-hint[data-active='true'] {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	.load-status {
+		display: grid;
 		gap: var(--space-2);
+		font-size: var(--text-xs);
+		color: var(--fg-muted);
+	}
+
+	.load-progress {
+		appearance: none;
+		inline-size: 100%;
+		block-size: 0.25rem;
+		border: 0;
+		border-radius: var(--radius-pill);
+		overflow: hidden;
+		background-color: var(--surface-control);
+	}
+
+	.load-progress:indeterminate {
+		background-image: linear-gradient(
+			90deg,
+			transparent 0%,
+			var(--accent) 45%,
+			var(--accent) 55%,
+			transparent 100%
+		);
+		background-size: 40% 100%;
+		background-repeat: no-repeat;
+		animation: pntr-indeterminate 1.2s var(--ease-snappy) infinite;
+	}
+
+	.load-progress::-webkit-progress-bar {
+		background-color: transparent;
+	}
+
+	.load-progress::-webkit-progress-value {
+		background-color: var(--accent);
+	}
+
+	.load-progress::-moz-progress-bar {
+		background-color: transparent;
+	}
+
+	@keyframes pntr-indeterminate {
+		from {
+			background-position: -40% 0;
+		}
+		to {
+			background-position: 140% 0;
+		}
 	}
 
 	.cmd-block {

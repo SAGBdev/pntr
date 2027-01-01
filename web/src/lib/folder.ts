@@ -53,6 +53,75 @@ interface ReadableDirectoryHandle {
 	entries(): AsyncIterable<[string, ReadableDirectoryHandle | ReadableFileHandle]>;
 }
 
+interface ReadableFileSystemEntryBase {
+	readonly isFile: boolean;
+	readonly isDirectory: boolean;
+	readonly name: string;
+}
+
+interface ReadableFileSystemFileEntry extends ReadableFileSystemEntryBase {
+	readonly isFile: true;
+	readonly isDirectory: false;
+	file(successCallback: (file: File) => void, errorCallback?: (error: DOMException) => void): void;
+}
+
+interface ReadableFileSystemDirectoryReader {
+	readEntries(
+		successCallback: (entries: ReadableFileSystemEntry[]) => void,
+		errorCallback?: (error: DOMException) => void
+	): void;
+}
+
+interface ReadableFileSystemDirectoryEntry extends ReadableFileSystemEntryBase {
+	readonly isFile: false;
+	readonly isDirectory: true;
+	createReader(): ReadableFileSystemDirectoryReader;
+}
+
+type ReadableFileSystemEntry = ReadableFileSystemFileEntry | ReadableFileSystemDirectoryEntry;
+
+async function finalizeLoadedFolder(
+	name: string,
+	pointerFile: File | null,
+	ignoreFile: File | null,
+	pdfs: FolderPdf[]
+): Promise<LoadedFolder> {
+	const rules = await readIgnoreRules(ignoreFile);
+	const filteredPdfs =
+		rules.length > 0 ? pdfs.filter((pdf) => !isPathExcluded(pdf.path, rules, false)) : pdfs;
+	filteredPdfs.sort((a, b) => comparePaths(a.path, b.path));
+
+	return { name, pointerFile, ignoreFile, pdfs: filteredPdfs };
+}
+
+function readEntryFile(entry: ReadableFileSystemFileEntry): Promise<File> {
+	return new Promise((resolve, reject) => {
+		entry.file(resolve, (err) => reject(err ?? new Error(`Failed to read "${entry.name}".`)));
+	});
+}
+
+function readAllDirectoryEntries(
+	reader: ReadableFileSystemDirectoryReader
+): Promise<ReadableFileSystemEntry[]> {
+	return new Promise((resolve, reject) => {
+		const collected: ReadableFileSystemEntry[] = [];
+		const readBatch = (): void => {
+			reader.readEntries(
+				(batch) => {
+					if (batch.length === 0) {
+						resolve(collected);
+						return;
+					}
+					collected.push(...batch);
+					readBatch();
+				},
+				(err) => reject(err ?? new Error('Failed to read dropped directory entries.'))
+			);
+		};
+		readBatch();
+	});
+}
+
 function comparePaths(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -260,12 +329,48 @@ export async function loadFromDirectoryHandle(
 	}
 
 	await walk(root, '');
-	const rules = await readIgnoreRules(ignoreFile);
-	const filteredPdfs =
-		rules.length > 0 ? pdfs.filter((pdf) => !isPathExcluded(pdf.path, rules, false)) : pdfs;
-	filteredPdfs.sort((a, b) => comparePaths(a.path, b.path));
+	return finalizeLoadedFolder(root.name, pointerFile, ignoreFile, pdfs);
+}
 
-	return { name: root.name, pointerFile, ignoreFile, pdfs: filteredPdfs };
+export async function loadFromDirectoryEntry(
+	entry: FileSystemDirectoryEntry
+): Promise<LoadedFolder> {
+	const root = entry as unknown as ReadableFileSystemDirectoryEntry;
+	let pointerFile: File | null = null;
+	let ignoreFile: File | null = null;
+	const pdfs: FolderPdf[] = [];
+
+	async function walk(dir: ReadableFileSystemDirectoryEntry, prefix: string): Promise<void> {
+		const children = await readAllDirectoryEntries(dir.createReader());
+		for (const child of children) {
+			const relPath = prefix === '' ? child.name : `${prefix}/${child.name}`;
+			if (child.isDirectory) {
+				if (child.name.startsWith('.')) continue;
+				await walk(child, relPath);
+				continue;
+			}
+
+			if (relPath === '.pntr') {
+				pointerFile = await readEntryFile(child);
+				continue;
+			}
+
+			if (relPath === '.pntrignore') {
+				ignoreFile = await readEntryFile(child);
+				continue;
+			}
+
+			if (isHiddenOrIgnored(relPath)) continue;
+
+			if (child.name.toLowerCase().endsWith('.pdf')) {
+				const file = await readEntryFile(child);
+				pdfs.push({ path: normalizePosixPath(relPath), size: file.size, file });
+			}
+		}
+	}
+
+	await walk(root, '');
+	return finalizeLoadedFolder(root.name, pointerFile, ignoreFile, pdfs);
 }
 
 function bytesToHex(bytes: ArrayBuffer): string {
